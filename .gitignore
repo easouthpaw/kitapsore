@@ -13,3 +13,4 @@ playwright-report/
 *.zip
 .firebase/
 *.tsbuildinfo
+!public/KitapSore-sample.zip

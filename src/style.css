@@ -539,7 +539,7 @@ article > h1 {
   background: var(--bg);
   border-radius: 16px;
 }
-.land img {
+.land.bg-reader img {
   height: 215%;
   position: absolute;
   top: -63%;
@@ -548,7 +548,7 @@ article > h1 {
   filter: brightness(1.025);
   mix-blend-mode: multiply;
 }
-.dark .land img {
+.dark .land.bg-reader img {
   filter: brightness(1.025) invert(1);
   mix-blend-mode: screen;
 }
@@ -1019,7 +1019,7 @@ summary {
   header nav svg.lucide-globe {
     display: none;
   }
-  .land img {
+  .land.bg-reader img {
     left: 55%;
   }
 }
@@ -1028,4 +1028,64 @@ summary {
     transition: none !important;
     animation: none !important;
   }
+}
+
+.land:not(.bg-reader) img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.land.bg-books img {
+  object-fit: contain;
+  background: white;
+}
+.land.bg-steppe img {
+  object-position: 78% center;
+}
+.presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.presets button {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  border-radius: 12px;
+}
+.presets button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--soft);
+}
+.presets svg {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  padding: 3px;
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 50%;
+}
+.presets .land {
+  height: 55px;
+  width: 100%;
+  border-radius: 8px;
+}
+.presets .land.bg-reader img {
+  left: 50%;
+}
+.background-picker p {
+  margin: 0;
+}
+.background-picker input[type="range"] {
+  accent-color: var(--ink);
+}
+.sample-link {
+  padding-inline: 0;
 }

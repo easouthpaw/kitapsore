@@ -61,14 +61,34 @@ try {
     .or(p.locator(".metrics b").first().filter({ hasText: "1" }))
     .first()
     .waitFor();
+
   await p.screenshot({ path: "test-results/account.png" });
+  await p.locator(".card .round").click();
+  await p.locator(".presets").getByText("Степь").click();
+  await p.locator(".card .bg-steppe").waitFor();
+  await p
+    .locator(".background-picker input[type=file]")
+    .setInputFiles("public/reader.png");
+  await p.locator(".card .bg-custom img").waitFor();
+  await p.reload();
+  await p.locator(".card .bg-custom img").waitFor();
+  await p.getByText("Удалить фото").click();
+  await p.locator(".card .bg-reader").waitFor();
+  await p.locator(".presets").getByText("Книги").click();
+  await p.locator(".card .bg-books").waitFor();
+  await p.locator('aside a[href="#profile"]').click();
+
   await p.getByText("Выйти").click();
   await p.getByText("Войти в KitapSöre").waitFor();
   assert.equal((await p.locator(".metrics b").first().innerText()).trim(), "0");
   await fill();
   await p.getByText("Войти", { exact: true }).click();
   await p.locator(".identity h2").getByText("Айболат").waitFor();
+
   assert.equal(await p.locator(".identity span").innerText(), id);
+  await p.locator(".card .bg-books").waitFor();
+  console.log("PASS local profile background upload, delete and persistence");
+
   console.log(
     "PASS emulator verification, profile edit, session reload, logout and login",
     id,
@@ -89,7 +109,31 @@ try {
   const googleId = await p.locator(".identity span").innerText();
   assert.notEqual(googleId, id);
   assert.equal((await p.locator(".metrics b").first().innerText()).trim(), "0");
+
   console.log("PASS Google emulator, distinct profile", googleId);
+  await p.locator(".card .bg-reader").waitFor();
+  await p.locator(".card .round").click();
+  const download = p.waitForEvent("download");
+  await p.locator(".sample-link").click();
+  const file = await download;
+  await file.saveAs("test-results/sample.zip");
+  for (let i = 0; i < 2; i++) {
+    await p
+      .locator('input[accept=".zip,.json"]')
+      .setInputFiles("test-results/sample.zip");
+    await p.getByText("Объединить", { exact: true }).click();
+    await p.locator("dialog").waitFor({ state: "hidden" });
+  }
+  await p.locator(".cta").click();
+  await p.locator(".book").last().waitFor();
+  assert.equal(await p.locator(".book").count(), 12);
+  await p.locator("button[aria-label=View]").click();
+  await p.locator(".grid .cover").first().waitFor();
+  await p
+    .locator(".grid .cover")
+    .evaluateAll((imgs) => Promise.all(imgs.map((img) => img.decode())));
+  await p.screenshot({ path: "test-results/sample-library.png" });
+  console.log("PASS 12 imported covers, idempotent merge, profile isolation");
 } finally {
   await browser.close();
 }

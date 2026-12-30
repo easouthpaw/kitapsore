@@ -24,6 +24,7 @@ import type { Session, Profile } from "./cloud";
 import { Library, Share, Dialog } from "./library";
 import "@fontsource-variable/onest";
 import { Layout } from "./Layout";
+import { useBackground } from "./Background";
 import "./style.css";
 const emulated =
   import.meta.env.DEV &&
@@ -379,6 +380,10 @@ function App() {
           {t("Бөлісу", "Поделиться")}
         </button>
       </div>
+      <a className="sample-link" href="/KitapSore-sample.zip" download>
+        <Download />
+        {t("Импорт үлгісі · 12 кітап", "Пример импорта · 12 книг")}
+      </a>
       {profile && (
         <button onClick={() => run(async () => I(await list("guest")))}>
           {t("Қонақ сөресін көшіру", "Скопировать гостевую полку")}
@@ -386,14 +391,10 @@ function App() {
       )}
     </section>
   );
+  const { preview, picker } = useBackground(owner, t);
   const card = (
     <div className="card">
-      <div className="land">
-        <img
-          src="/reader.png"
-          alt={t("Кітап оқып отырған қар барысы", "Снежный барс читает книгу")}
-        />
-      </div>
+      {preview}
       <Avatar v={profile?.avatar} />
       <div className="identity">
         <div>
@@ -569,6 +570,7 @@ function App() {
                           </button>
                         </form>
                       )}
+                      {profile && picker}
                       {page === "settings" && (
                         <div className="actions">{tools}</div>
                       )}
@@ -592,6 +594,7 @@ function App() {
                               ) {
                                 await (await api()).remove();
                                 await db.books.where({ owner }).delete();
+                                await db.backgrounds.delete(owner);
                               }
                             })
                           }

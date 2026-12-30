@@ -60,10 +60,17 @@ export const schema = z.object({
 });
 export type Book = z.infer<typeof schema>;
 type Row = Book & { owner: string };
+export type Background = {
+  kind: "reader" | "books" | "steppe" | "custom";
+  photo?: Blob;
+  position: number;
+};
 export const db = new Dexie("KitapSore") as Dexie & {
   books: Table<Row, [string, string]>;
+  backgrounds: Table<Background, string>;
 };
 db.version(1).stores({ books: "[owner+id],owner" });
+db.version(2).stores({ backgrounds: "" });
 export const list = async (owner: string) =>
   (await db.books.where({ owner }).toArray()).map((b) => schema.parse(b));
 export async function restore(owner: string, books: Book[], replace = false) {
