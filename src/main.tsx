@@ -235,8 +235,7 @@ function App() {
             "Вход пока не настроен. Полкой можно пользоваться в гостевом режиме.",
           )}
         </p>
-      ) : null}
-      {session ? (
+      ) : session ? (
         <>
           <p>{session.email}</p>
           <button
@@ -278,7 +277,7 @@ function App() {
               );
             }}
           >
-            <fieldset disabled={!configured || busy}>
+            <fieldset disabled={busy}>
               <button
                 className="outline wide"
                 type="button"

@@ -1,6 +1,34 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-export default defineConfig({
+// Only the local development server can opt in to a running demo project.
+async function localAuth(mode: string, command: string, preview?: boolean) {
+  if (command !== "serve" || preview || mode !== "development") return {};
+  const current = loadEnv(mode, process.cwd(), "VITE_FIREBASE_");
+  if (Object.values(current).some(Boolean)) return {};
+  const demo = loadEnv("emulator", process.cwd(), "VITE_FIREBASE_");
+  if (demo.VITE_FIREBASE_PROJECT_ID !== "demo-kitapsore") return {};
+  try {
+    const [auth, store] = await Promise.all(
+      [9099, 8080].map((port) =>
+        fetch("http://127.0.0.1:" + port + "/", {
+          signal: AbortSignal.timeout(1200),
+          redirect: "error",
+        }),
+      ),
+    );
+    if (!(await auth.json()).authEmulator?.ready || !store.ok) return {};
+    return Object.fromEntries(
+      ["API_KEY", "AUTH_DOMAIN", "PROJECT_ID", "APP_ID"].map((key) => [
+        "import.meta.env.VITE_FIREBASE_" + key,
+        JSON.stringify(demo["VITE_FIREBASE_" + key] || ""),
+      ]),
+    );
+  } catch {
+    return {};
+  }
+}
+export default defineConfig(async ({ mode, command, isPreview }) => ({
+  define: await localAuth(mode, command, isPreview),
   server: {
     fs: {
       deny: [
@@ -29,4 +57,4 @@ export default defineConfig({
       },
     }),
   ],
-});
+}));

@@ -22,16 +22,18 @@ import {
   deleteDoc,
   connectFirestoreEmulator,
 } from "firebase/firestore";
-const e = import.meta.env;
 const app = initializeApp({
-  apiKey: e.VITE_FIREBASE_API_KEY,
-  authDomain: e.VITE_FIREBASE_AUTH_DOMAIN,
-  appId: e.VITE_FIREBASE_APP_ID,
-  projectId: e.VITE_FIREBASE_PROJECT_ID,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
 });
 const auth = getAuth(app),
   db = getFirestore(app);
-if (e.DEV && e.VITE_FIREBASE_PROJECT_ID === "demo-kitapsore") {
+if (
+  import.meta.env.DEV &&
+  import.meta.env.VITE_FIREBASE_PROJECT_ID === "demo-kitapsore"
+) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099");
   connectFirestoreEmulator(db, "127.0.0.1", 8080);
 }

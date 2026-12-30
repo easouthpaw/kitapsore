@@ -8,6 +8,17 @@ try {
   p.on("pageerror", (e) => console.log("PAGE ERROR", e.message));
   await p.goto(base + "#profile");
   await p.locator(".card").waitFor();
+  const credentials = p.locator(".auth input");
+  if (await p.locator(".auth .notice").count())
+    assert.equal(await credentials.count(), 0);
+  else
+    for (const name of ["email", "password"]) {
+      const input = p.locator("input[name=" + name + "]");
+      await input.click();
+      await input.pressSequentially("test");
+      assert.equal(await input.inputValue(), "test");
+      await input.fill("");
+    }
   await p.evaluate(() => document.fonts.ready);
   for (const [width, height] of [
     [1440, 900],
