@@ -39,6 +39,17 @@ try {
   const checkFooter = async () => {
     assert.equal(await footer.count(), 1);
     assert.ok(
+      await footer.evaluate((el) =>
+        getComputedStyle(el, "::before").backgroundImage.includes(
+          "footer.webp",
+        ),
+      ),
+    );
+    assert.equal(
+      await footer.locator('.footer-main a[href="#library"]').count(),
+      1,
+    );
+    assert.ok(
       await page.evaluate(
         () =>
           document.documentElement.scrollWidth <= innerWidth &&
@@ -103,8 +114,30 @@ try {
   }
   await page.locator("header .word").click();
   await page.locator(".hero").waitFor();
-  await page.locator(".books").evaluate((img) => img.decode());
+  await page.locator(".hero-reader img").evaluate((img) => img.decode());
   await checkFooter();
+  assert.equal(await page.locator('img[src="/books.webp"]').count(), 0);
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForTimeout(100);
+    await checkFooter();
+    const toggleTheme = footer.locator(".footer-group button");
+    for (const theme of ["light", "dark"]) {
+      await footer.screenshot({
+        path: "test-results/footer-" + width + "-" + theme + ".png",
+      });
+      await page
+        .locator(".hero")
+        .screenshot({
+          path: "test-results/hero-" + width + "-" + theme + ".png",
+        });
+      await toggleTheme.click();
+      await page.waitForFunction(
+        (dark) => document.documentElement.classList.contains("dark") === dark,
+        theme === "light",
+      );
+    }
+  }
   console.log(
     "PASS menu, persistence, all tabs, footer, legal dialogs, contacts, Kazakh glyphs",
   );

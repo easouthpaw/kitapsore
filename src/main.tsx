@@ -444,6 +444,7 @@ function App() {
       <Layout
         page={page}
         tools={tools}
+        toggleTheme={() => run(() => change({ dark: !dark }))}
         t={t}
         name={profile?.name}
         logout={
@@ -461,19 +462,29 @@ function App() {
         {page === "home" ? (
           <main>
             <section className="hero">
-              <h1>KitapSöre</h1>
-              <p>
-                {t(
-                  "Оқыған кітаптарың, сақталған ойларың және өзіңе ғана тән кітап сөрең.",
-                  "Прочитанные книги, сохранённые мысли и твоя собственная книжная полка.",
-                )}
-              </p>
-              <a className="primary" href="#library">
-                {t("Сөреге өту", "Открыть полку")}
-                <ArrowUpRight />
-              </a>
+              <div className="hero-copy">
+                <h1>KitapSöre</h1>
+                <p>
+                  {t(
+                    "Оқыған кітаптарың, сақталған ойларың және өзіңе ғана тән кітап сөрең.",
+                    "Прочитанные книги, сохранённые мысли и твоя собственная книжная полка.",
+                  )}
+                </p>
+                <a className="primary" href="#library">
+                  {t("Сөреге өту", "Открыть полку")}
+                  <ArrowUpRight />
+                </a>
+              </div>
+              <div className="hero-reader">
+                <img
+                  src="/reader.png"
+                  alt={t(
+                    "Кітап оқып отырған қар барысы",
+                    "Снежный барс читает книгу",
+                  )}
+                />
+              </div>
             </section>
-            <img className="books" alt="" src="/books.webp" />
             <section className="about">
               <h2>{t("Әр кітап — бір әлем.", "Каждая книга — целый мир.")}</h2>
               <p>
@@ -486,7 +497,6 @@ function App() {
                 </a>
               </p>
             </section>
-            <div className="landscape" aria-hidden="true" />
           </main>
         ) : !ready ? (
           <main className="wrap">

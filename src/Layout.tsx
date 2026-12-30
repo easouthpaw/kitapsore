@@ -47,7 +47,7 @@ const contacts = [
   ["Email", "#", <Mail />],
 ] as const;
 
-function Footer({ t }: { t: T }) {
+function Footer({ t, toggleTheme }: Pick<Props, "t" | "toggleTheme">) {
   const [legal, setLegal] = useState<number | null>(null);
   const items = [
     [
@@ -66,34 +66,64 @@ function Footer({ t }: { t: T }) {
     ],
   ];
   return (
-    <footer>
-      <div className="footer-brand">
-        <Logo />
-        <small>© 2026 KitapSöre</small>
-      </div>
-      <div className="legal">
-        {items.map(([title], i) => (
-          <button key={i} onClick={() => setLegal(i)}>
-            {title}
-          </button>
-        ))}
-      </div>
-      <nav aria-label={t("Байланыс", "Контакты")}>
-        {contacts.map(([name, url, icon]) => (
-          <a
-            key={name}
-            href={url}
-            aria-label={name}
-            title={url === "#" ? name + " · " + t("Жақында", "Скоро") : name}
-            aria-disabled={url === "#" || undefined}
-            onClick={url === "#" ? (e) => e.preventDefault() : undefined}
-            target={url === "#" ? undefined : "_blank"}
-            rel="noopener noreferrer"
-          >
-            {icon}
-          </a>
-        ))}
-      </nav>
+    <>
+      <footer>
+        <div className="footer-inner">
+          <div className="footer-main">
+            <div className="footer-brand">
+              <Logo />
+              <span>
+                {t(
+                  "Кітаптар, ойлар және естеліктер.",
+                  "Книги, мысли и воспоминания.",
+                )}
+              </span>
+            </div>
+            <div className="footer-group">
+              <strong>{t("Жоба", "Проект")}</strong>
+              <a href="#library">{t("Менің сөрем", "Моя полка")}</a>
+              <a href="#profile">{t("Жеке кабинет", "Личный кабинет")}</a>
+            </div>
+            <div className="footer-group">
+              <strong>{t("Баптаулар", "Настройки")}</strong>
+              <button onClick={toggleTheme}>
+                {t("Тақырыпты өзгерту", "Сменить тему")}
+              </button>
+              <a href="#settings">
+                {t("Деректер және экспорт", "Данные и экспорт")}
+              </a>
+            </div>
+          </div>
+          <div className="footer-bottom">
+            <small>© 2026 KitapSöre</small>
+            <div className="legal">
+              {items.map(([title], i) => (
+                <button key={i} onClick={() => setLegal(i)}>
+                  {title}
+                </button>
+              ))}
+            </div>
+            <nav aria-label={t("Байланыс", "Контакты")}>
+              {contacts.map(([name, url, icon]) => (
+                <a
+                  key={name}
+                  href={url}
+                  aria-label={name}
+                  title={
+                    url === "#" ? name + " · " + t("Жақында", "Скоро") : name
+                  }
+                  aria-disabled={url === "#" || undefined}
+                  onClick={url === "#" ? (e) => e.preventDefault() : undefined}
+                  target={url === "#" ? undefined : "_blank"}
+                  rel="noopener noreferrer"
+                >
+                  {icon}
+                </a>
+              ))}
+            </nav>
+          </div>
+        </div>
+      </footer>
       {legal !== null && (
         <Dialog close={() => setLegal(null)}>
           <h2>{items[legal][0]}</h2>
@@ -101,7 +131,7 @@ function Footer({ t }: { t: T }) {
           <small>{t("Алдын ала нұсқа", "Предварительная версия")}</small>
         </Dialog>
       )}
-    </footer>
+    </>
   );
 }
 
@@ -109,11 +139,20 @@ type Props = {
   page: string;
   t: T;
   tools: ReactNode;
+  toggleTheme: () => void;
   name?: string;
   logout?: () => void;
   children: ReactNode;
 };
-export function Layout({ page, t, tools, name, logout, children }: Props) {
+export function Layout({
+  page,
+  t,
+  tools,
+  toggleTheme,
+  name,
+  logout,
+  children,
+}: Props) {
   const home = page === "home";
   const [small, setSmall] = useState(
     () => matchMedia("(max-width: 980px)").matches,
@@ -203,7 +242,7 @@ export function Layout({ page, t, tools, name, logout, children }: Props) {
           {children}
         </div>
       )}
-      <Footer t={t} />
+      <Footer t={t} toggleTheme={toggleTheme} />
     </>
   );
 }
