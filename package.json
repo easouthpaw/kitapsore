@@ -2,19 +2,19 @@
   "name": "kitapsore",
   "version": "0.7.0",
   "description": "",
-  "main": "index.js",
-  "directories": {
-    "test": "tests"
-  },
   "scripts": {
     "test": "vitest run",
-    "dev": "vite",
+    "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "tsc && vite build",
-    "check": "tsc"
+    "check": "tsc",
+    "emulator": "vite --mode emulator --host 127.0.0.1 --port 5174 --strictPort",
+    "preview": "vite preview",
+    "security": "node tests/security.mjs",
+    "browser": "node tests/browser.mjs",
+    "auth": "node tests/auth.mjs"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
     "@zxing/browser": "^0.2.1",
@@ -36,5 +36,6 @@
     "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
-  }
+  },
+  "private": true
 }
