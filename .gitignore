@@ -1,0 +1,15 @@
+node_modules/
+dist/
+references/
+public/*.webp
+public/*.ttf
+public/*.woff
+.env*
+!.env.example
+test-results/
+playwright-report/
+.private/
+*.log
+*.zip
+.firebase/
+*.tsbuildinfo
