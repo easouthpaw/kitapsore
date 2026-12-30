@@ -24,7 +24,9 @@ export default defineConfig({
         display: "standalone",
         icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
       },
-      workbox: { globPatterns: ["**/*.{html,js,css,webp,woff,ttf,svg}"] },
+      workbox: {
+        globPatterns: ["**/*.{html,js,css,png,webp,woff2,woff,ttf,svg}"],
+      },
     }),
   ],
 });

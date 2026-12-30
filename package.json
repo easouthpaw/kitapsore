@@ -17,6 +17,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
+    "@fontsource-variable/onest": "^6.0.2",
     "@zxing/browser": "^0.2.1",
     "dexie": "^4.4.7",
     "fflate": "^0.8.4",

@@ -7,28 +7,23 @@ import {
   Sun,
   Moon,
   Settings2,
-  UserRound,
   Quote,
   ArrowRight,
-  LogOut,
   BookCheck,
   Feather,
-  Bookmark,
   Check,
   CloudOff,
   Globe,
-  Menu,
   X,
-  History,
-  Heart,
   Share2,
   Download,
-  Plus,
   ShieldCheck,
 } from "lucide-react";
 import { db, backup, list, restore, readFile, type Book } from "./store";
 import type { Session, Profile } from "./cloud";
 import { Library, Share, Dialog } from "./library";
+import "@fontsource-variable/onest";
+import { Layout } from "./Layout";
 import "./style.css";
 const emulated =
   import.meta.env.DEV &&
@@ -42,14 +37,6 @@ const configured = !!(
 const api = () => import("./cloud");
 export type T = (kk: string, ru: string) => string;
 const route = () => location.hash.slice(1) || "home";
-const go = (v: string) => {
-  location.hash = v;
-};
-const Logo = () => (
-  <a className="word" href="#home">
-    KitapSöre
-  </a>
-);
 function Avatar({ v = 0 }: { v?: number }) {
   return (
     <div className={"avatar v" + v}>
@@ -93,7 +80,6 @@ function App() {
     [session, S] = useState<Session | null>(null),
     [ready, R] = useState(!configured),
     [error, E] = useState(""),
-    [menu, M] = useState(false),
     [share, H] = useState(false),
     [books, B] = useState<Book[]>([]),
     [mode, A] = useState("login"),
@@ -115,7 +101,6 @@ function App() {
   useEffect(() => {
     const change = () => {
       setPath(route());
-      M(false);
       H(false);
       I(null);
       N("");
@@ -212,19 +197,10 @@ function App() {
       </button>
     </>
   );
-  const shelf = t("Менің сөрем", "Моя полка"),
-    account = t("Жеке кабинет", "Личный кабинет"),
+  const account = t("Жеке кабинет", "Личный кабинет"),
     settings = t("Баптаулар", "Настройки"),
     login = t("Кіру", "Войти"),
     guest = t("Қонақ", "Гость");
-  const links: [string, string, React.ReactNode][] = [
-    ["profile", account, <UserRound />],
-    ["library", shelf, <LibraryBig />],
-    ["wish", t("Қалаулар", "Желания"), <Heart />],
-    ["quotes", t("Дәйексөздер", "Цитаты"), <Quote />],
-    ["history", t("Оқу тарихы", "История чтения"), <History />],
-    ["settings", settings, <Settings2 />],
-  ];
   const own = books.filter((x) => x.status !== "wish");
   const stats = [
     [<LibraryBig />, own.length, t("Кітап", "Книг")],
@@ -412,7 +388,12 @@ function App() {
   );
   const card = (
     <div className="card">
-      <div className="land" />
+      <div className="land">
+        <img
+          src="/reader.png"
+          alt={t("Кітап оқып отырған қар барысы", "Снежный барс читает книгу")}
+        />
+      </div>
       <Avatar v={profile?.avatar} />
       <div className="identity">
         <div>
@@ -460,198 +441,171 @@ function App() {
           Локальный тест · Используйте только вымышленные данные
         </div>
       )}
-      <header>
-        <Logo />
-        <nav>
-          {tools}
-          <a
-            className="outline"
-            href={page === "profile" ? "#library" : "#profile"}
-          >
-            <UserRound />
-            {page === "profile" ? shelf : profile?.name || account}
-          </a>
-        </nav>
-      </header>
-      {msg && (
-        <div role="alert" className="toast">
-          {msg}
-          <button onClick={() => N("")}>
-            <X />
-          </button>
-        </div>
-      )}
-      {page === "home" ? (
-        <main>
-          <section className="hero">
-            <h1>KitapSöre</h1>
-            <p>
-              {t(
-                "Оқыған кітаптарың, сақталған ойларың және өзіңе ғана тән кітап сөрең.",
-                "Прочитанные книги, сохранённые мысли и твоя собственная книжная полка.",
-              )}
-            </p>
-            <a className="primary" href="#library">
-              {t("Сөреге өту", "Открыть полку")}
-              <ArrowUpRight />
-            </a>
-          </section>
-          <img className="books" alt="" src="/books.webp" />
-          <section className="about">
-            <h2>{t("Әр кітап — бір әлем.", "Каждая книга — целый мир.")}</h2>
-            <p>
-              {t(
-                "Өз сөреңді жина. Оқу барысын бақыла. Әр кітаптан алған әсеріңді сақта.",
-                "Собирайте свою полку, отмечайте прогресс и сохраняйте впечатления.",
-              )}
-              <a href="#profile">
-                {account} <ArrowRight />
-              </a>
-            </p>
-          </section>
-          <footer>
-            <Logo />
-            <p>{t("Жеке кітапхана", "Личная библиотека")}</p>
-            <nav>
-              <a href="#library">{shelf}</a>
-              <a href="#settings">{settings}</a>
-            </nav>
-            <small>© KitapSöre · easouthpaw.dev</small>
-          </footer>
-        </main>
-      ) : !ready ? (
-        <main className="wrap">
-          {error || "…"}
-          {error && (
-            <>
-              <button onClick={() => location.reload()}>↻</button>
-              <button onClick={() => run(async () => (await api()).logout())}>
-                {t("Шығу", "Выйти")}
-              </button>
-            </>
-          )}
-        </main>
-      ) : ["profile", "settings"].includes(page) ? (
-        <main className="desk">
-          <button className="mobile" onClick={() => M(!menu)}>
-            <Menu />
-            {t("Мәзір", "Меню")}
-          </button>
-          <aside className={menu ? "open" : ""}>
-            {links.map(([k, s, i]) => (
-              <a key={k} className={page === k ? "sel" : ""} href={"#" + k}>
-                {i}
-                {s}
-              </a>
-            ))}
-            {session && (
-              <button onClick={() => run(async () => (await api()).logout())}>
-                <LogOut />
-                {t("Шығу", "Выйти")}
-              </button>
-            )}
-          </aside>
-          <article>
-            <h1>{page === "profile" ? account : settings}</h1>
-            <div className="profile">
-              {card}
-              <div className="pane">
-                {page === "profile" && !profile ? (
-                  authBox
-                ) : (
-                  <>
-                    {profile && (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          const form = new FormData(e.currentTarget);
-                          run(
-                            () =>
-                              change({
-                                name: String(form.get("name")).trim(),
-                                avatar: Number(form.get("avatar")),
-                              }),
-                            t("Сақталды", "Сохранено"),
-                          );
-                        }}
-                      >
-                        <h2>{t("Профиль", "Профиль")}</h2>
-                        <p>
-                          <ShieldCheck /> {session?.email}
-                        </p>
-                        <label>
-                          {t("Аты", "Имя")}
-                          <input
-                            name="name"
-                            required
-                            maxLength={60}
-                            defaultValue={profile.name}
-                          />
-                        </label>
-                        <div className="actions">
-                          {[0, 1, 2].map((v) => (
-                            <label key={v}>
-                              <input
-                                type="radio"
-                                name="avatar"
-                                aria-label={"Avatar " + v}
-                                value={v}
-                                defaultChecked={profile.avatar === v}
-                              />
-                              <Avatar v={v} />
-                            </label>
-                          ))}
-                        </div>
-                        <button className="primary">
-                          <Check />
-                          {t("Сақтау", "Сохранить")}
-                        </button>
-                      </form>
-                    )}
-                    {page === "settings" && (
-                      <div className="actions">{tools}</div>
-                    )}
-                    {page === "settings" ? (
-                      dataBox
-                    ) : (
-                      <p className="hint">{local}</p>
-                    )}
-                    {profile && page === "settings" && (
-                      <button
-                        className="danger"
-                        onClick={() =>
-                          run(async () => {
-                            if (
-                              confirm(
-                                t(
-                                  "Профиль мен жергілікті кітаптарды жою керек пе?",
-                                  "Удалить профиль и местные книги? Сначала сохраните ZIP.",
-                                ),
-                              )
-                            ) {
-                              await (await api()).remove();
-                              await db.books.where({ owner }).delete();
-                            }
-                          })
-                        }
-                      >
-                        {t("Аккаунтты жою", "Удалить аккаунт")}
-                      </button>
-                    )}
-                  </>
+      <Layout
+        page={page}
+        tools={tools}
+        t={t}
+        name={profile?.name}
+        logout={
+          session ? () => run(async () => (await api()).logout()) : undefined
+        }
+      >
+        {msg && (
+          <div role="alert" className="toast">
+            {msg}
+            <button onClick={() => N("")}>
+              <X />
+            </button>
+          </div>
+        )}
+        {page === "home" ? (
+          <main>
+            <section className="hero">
+              <h1>KitapSöre</h1>
+              <p>
+                {t(
+                  "Оқыған кітаптарың, сақталған ойларың және өзіңе ғана тән кітап сөрең.",
+                  "Прочитанные книги, сохранённые мысли и твоя собственная книжная полка.",
                 )}
+              </p>
+              <a className="primary" href="#library">
+                {t("Сөреге өту", "Открыть полку")}
+                <ArrowUpRight />
+              </a>
+            </section>
+            <img className="books" alt="" src="/books.webp" />
+            <section className="about">
+              <h2>{t("Әр кітап — бір әлем.", "Каждая книга — целый мир.")}</h2>
+              <p>
+                {t(
+                  "Өз сөреңді жина. Оқу барысын бақыла. Әр кітаптан алған әсеріңді сақта.",
+                  "Собирайте свою полку, отмечайте прогресс и сохраняйте впечатления.",
+                )}
+                <a href="#profile">
+                  {account} <ArrowRight />
+                </a>
+              </p>
+            </section>
+            <div className="landscape" aria-hidden="true" />
+          </main>
+        ) : !ready ? (
+          <main className="wrap">
+            {error || "…"}
+            {error && (
+              <>
+                <button onClick={() => location.reload()}>↻</button>
+                <button onClick={() => run(async () => (await api()).logout())}>
+                  {t("Шығу", "Выйти")}
+                </button>
+              </>
+            )}
+          </main>
+        ) : ["profile", "settings"].includes(page) ? (
+          <main className="account">
+            <article>
+              <h1>{page === "profile" ? account : settings}</h1>
+              <div className="profile">
+                {card}
+                <div className="pane">
+                  {page === "profile" && !profile ? (
+                    authBox
+                  ) : (
+                    <>
+                      {profile && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const form = new FormData(e.currentTarget);
+                            run(
+                              () =>
+                                change({
+                                  name: String(form.get("name")).trim(),
+                                  avatar: Number(form.get("avatar")),
+                                }),
+                              t("Сақталды", "Сохранено"),
+                            );
+                          }}
+                        >
+                          <h2>{t("Профиль", "Профиль")}</h2>
+                          <p>
+                            <ShieldCheck /> {session?.email}
+                          </p>
+                          <label>
+                            {t("Аты", "Имя")}
+                            <input
+                              name="name"
+                              required
+                              maxLength={60}
+                              defaultValue={profile.name}
+                            />
+                          </label>
+                          <div className="actions">
+                            {[0, 1, 2].map((v) => (
+                              <label key={v}>
+                                <input
+                                  type="radio"
+                                  name="avatar"
+                                  aria-label={"Avatar " + v}
+                                  value={v}
+                                  defaultChecked={profile.avatar === v}
+                                />
+                                <Avatar v={v} />
+                              </label>
+                            ))}
+                          </div>
+                          <button className="primary">
+                            <Check />
+                            {t("Сақтау", "Сохранить")}
+                          </button>
+                        </form>
+                      )}
+                      {page === "settings" && (
+                        <div className="actions">{tools}</div>
+                      )}
+                      {page === "settings" ? (
+                        dataBox
+                      ) : (
+                        <p className="hint">{local}</p>
+                      )}
+                      {profile && page === "settings" && (
+                        <button
+                          className="danger"
+                          onClick={() =>
+                            run(async () => {
+                              if (
+                                confirm(
+                                  t(
+                                    "Профиль мен жергілікті кітаптарды жою керек пе?",
+                                    "Удалить профиль и местные книги? Сначала сохраните ZIP.",
+                                  ),
+                                )
+                              ) {
+                                await (await api()).remove();
+                                await db.books.where({ owner }).delete();
+                              }
+                            })
+                          }
+                        >
+                          {t("Аккаунтты жою", "Удалить аккаунт")}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-            {page === "profile" && !profile && <p className="hint">{local}</p>}
-          </article>
-        </main>
-      ) : (
-        <Library
-          key={owner}
-          {...{ books, owner, reload, t, path }}
-          onShare={() => H(true)}
-        />
-      )}
+              {page === "profile" && !profile && (
+                <p className="hint">{local}</p>
+              )}
+            </article>
+          </main>
+        ) : (
+          <Library
+            key={owner}
+            {...{ books, owner, reload, t, path }}
+            onShare={() => H(true)}
+          />
+        )}
+      </Layout>
       {share && <Share books={own} t={t} close={() => H(false)} />}
       {incoming && (
         <Dialog close={() => I(null)}>
