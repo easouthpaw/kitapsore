@@ -4,8 +4,6 @@ import {
   Plus,
   BookOpen,
   Share2,
-  ArrowLeft,
-  ArrowRight,
   LibraryBig,
   LayoutGrid,
   Search,

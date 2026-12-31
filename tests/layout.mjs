@@ -1,12 +1,13 @@
+const integration=process.env.KS_INTEGRATION==="1"
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch({ channel: process.env.CI ? "chromium" : "chrome" });
 try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
   });
   page.setDefaultTimeout(5000);
-  await page.goto("http://127.0.0.1:5173/#profile");
+  await page.goto(integration?"http://127.0.0.1:5274/#profile":"http://127.0.0.1:5173/#profile");
   const toggle = page.locator(".toggle"),
     side = page.locator("#sidebar"),
     footer = page.locator("footer");

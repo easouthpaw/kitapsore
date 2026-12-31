@@ -1,3 +1,4 @@
+const integration=process.env.KS_INTEGRATION==="1"
 import { initializeApp } from "firebase/app";
 import {
   getFirestore,
@@ -14,10 +15,10 @@ import { ensureProfile } from "../src/allocate.ts";
 const clients = [];
 const client = (uid, verified = true) => {
   const db = getFirestore(
-    initializeApp({ projectId: "demo-kitapsore" }, crypto.randomUUID()),
+    initializeApp({ projectId: integration?"demo-kitapsore-ci":"demo-kitapsore" }, crypto.randomUUID()),
   );
   clients.push(db);
-  connectFirestoreEmulator(db, "127.0.0.1", 8080, {
+  connectFirestoreEmulator(db, "127.0.0.1", integration?8280:8080, {
     mockUserToken: { sub: uid, email_verified: verified },
   });
   return db;

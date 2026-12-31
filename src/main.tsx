@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUpRight,
@@ -27,7 +27,7 @@ import { useBackground } from "./Background";
 import "./style.css";
 const emulated =
   import.meta.env.DEV &&
-  import.meta.env.VITE_FIREBASE_PROJECT_ID === "demo-kitapsore";
+  ["demo-kitapsore","demo-kitapsore-ci"].includes(import.meta.env.VITE_FIREBASE_PROJECT_ID);
 const configured = !!(
   import.meta.env.VITE_FIREBASE_API_KEY &&
   import.meta.env.VITE_FIREBASE_AUTH_DOMAIN &&

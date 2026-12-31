@@ -1,17 +1,20 @@
 {
   "name": "kitapsore",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "",
   "scripts": {
     "test": "vitest run",
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
-    "build": "tsc && vite build",
+    "build": "node scripts/check-assets.mjs && tsc && vite build && node scripts/check-assets.mjs dist",
     "check": "tsc",
     "emulator": "vite --mode emulator --host 127.0.0.1 --port 5174 --strictPort",
     "preview": "vite preview",
     "security": "node tests/security.mjs",
     "browser": "node tests/browser.mjs",
-    "auth": "node tests/auth.mjs"
+    "auth": "node tests/auth.mjs",
+    "local": "node scripts/stack.mjs",
+    "lint": "biome lint src server tests scripts vite.config.ts",
+    "test:integration": "node scripts/stack.mjs --test"
   },
   "keywords": [],
   "license": "UNLICENSED",
@@ -29,9 +32,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@playwright/test": "^1.66.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "firebase-tools": "16.0.1",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

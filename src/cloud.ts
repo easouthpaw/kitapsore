@@ -17,7 +17,6 @@ import {
 import {
   getFirestore,
   doc,
-  runTransaction,
   updateDoc,
   deleteDoc,
   connectFirestoreEmulator,
@@ -32,10 +31,11 @@ const auth = getAuth(app),
   db = getFirestore(app);
 if (
   import.meta.env.DEV &&
-  import.meta.env.VITE_FIREBASE_PROJECT_ID === "demo-kitapsore"
+  ["demo-kitapsore","demo-kitapsore-ci"].includes(import.meta.env.VITE_FIREBASE_PROJECT_ID)
 ) {
-  connectAuthEmulator(auth, "http://127.0.0.1:9099");
-  connectFirestoreEmulator(db, "127.0.0.1", 8080);
+  const testing=import.meta.env.VITE_FIREBASE_PROJECT_ID==="demo-kitapsore-ci";
+  connectAuthEmulator(auth, testing?"http://127.0.0.1:9299":"http://127.0.0.1:9099");
+  connectFirestoreEmulator(db, "127.0.0.1", testing?8280:8080);
 }
 export type Profile = {
   number: number;

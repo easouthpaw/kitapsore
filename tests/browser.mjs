@@ -1,7 +1,8 @@
+const integration=process.env.KS_INTEGRATION==="1"
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
-const base = process.env.BASE_URL || "http://127.0.0.1:5173/";
-const browser = await chromium.launch({ channel: "chrome" });
+const base = integration?"http://127.0.0.1:5274/":"http://127.0.0.1:5173/";
+const browser = await chromium.launch({ channel: process.env.CI ? "chromium" : "chrome" });
 try {
   const p = await browser.newPage();
   p.setDefaultTimeout(7000);

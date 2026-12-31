@@ -1,10 +1,11 @@
+const integration=process.env.KS_INTEGRATION==="1"
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch({ channel: process.env.CI ? "chromium" : "chrome" });
 try {
   const p = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   p.setDefaultTimeout(7000);
-  const base = "http://127.0.0.1:5173/#";
+  const base = integration?"http://127.0.0.1:5274/#":"http://127.0.0.1:5173/#";
   await p.goto(base + "settings");
   await p.locator("header").getByText("Рус", { exact: true }).click();
   const box = p.locator(".library-data");

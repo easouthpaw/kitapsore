@@ -1,11 +1,12 @@
+const integration=process.env.KS_INTEGRATION==="1"
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch({ channel: process.env.CI ? "chromium" : "chrome" });
 try {
   const ctx = await browser.newContext();
   const p = await ctx.newPage();
   p.setDefaultTimeout(10000);
-  await p.goto("http://127.0.0.1:4173/#library");
+  await p.goto(integration?"http://127.0.0.1:4273/#library":"http://127.0.0.1:4173/#library");
   await p.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });

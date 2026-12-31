@@ -14,3 +14,7 @@ playwright-report/
 .firebase/
 *.tsbuildinfo
 !public/KitapSore-sample.zip
+
+!public/footer.webp
+!public/books.webp
+firebase-export-*/
