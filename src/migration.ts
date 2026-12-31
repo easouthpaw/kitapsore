@@ -1,0 +1,214 @@
+import { type Book, schema, storedBook } from "./book";
+
+type Identity = { owner: string; id: string };
+type Source = Book & { owner: string };
+type Author = Identity & { name: string };
+type Work = Identity & {
+  authorId: string | null;
+  title: string;
+  genre: string;
+};
+type Publication = Pick<
+  Book,
+  | "publisher"
+  | "series"
+  | "language"
+  | "year"
+  | "isbn"
+  | "translator"
+  | "summary"
+  | "pages"
+>;
+type Edition = Identity & Publication & { workId: string };
+type Picture = "cover" | "spine";
+type Media = Identity & { copyId: string; kind: Picture; blob: Blob };
+type Copy = Identity &
+  Omit<Book, keyof Publication | "author" | "title" | "genre" | Picture> & {
+    editionId: string;
+  };
+
+export type Library = {
+  owner: string;
+  authors: Author[];
+  works: Work[];
+  editions: Edition[];
+  copies: Copy[];
+  media: Media[];
+};
+
+function decode(url: string) {
+  const comma = url.indexOf(",");
+  const type = url.slice(5, url.indexOf(";"));
+  const bytes = Uint8Array.from(atob(url.slice(comma + 1)), (c) =>
+    c.charCodeAt(0),
+  );
+  if (!bytes.length) throw Error("empty image");
+  return { bytes, type };
+}
+
+// One owner per run. Derived IDs use the first source ID in stable key order.
+// Do not use this batch conversion to assign IDs during incremental imports.
+export function splitLibrary(owner: string, books: readonly Source[]): Library {
+  if (!owner) throw Error("missing owner");
+  const authors = new Map<string, Author>();
+  const works = new Map<string, Work>();
+  const editions = new Map<string, Edition>();
+  const copies: Copy[] = [];
+  const media: Media[] = [];
+  const ids = new Set<string>();
+  for (const input of [...books].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  )) {
+    if (input.owner !== owner) throw Error("wrong owner");
+    const book = storedBook(input);
+    const {
+      author,
+      title,
+      genre,
+      publisher,
+      series,
+      language,
+      year,
+      isbn,
+      translator,
+      summary,
+      pages,
+      cover,
+      spine,
+      ...copy
+    } = book;
+    const { id } = copy;
+    if (ids.has(id)) throw Error("duplicate copy");
+    ids.add(id);
+    if (author && !authors.has(author))
+      authors.set(author, { owner, id, name: author });
+    const authorId = authors.get(author)?.id ?? null;
+    const workKey = JSON.stringify([
+      authorId,
+      title,
+      genre,
+      author.trim() ? null : id,
+    ]);
+    const work = works.get(workKey) ?? { owner, id, authorId, title, genre };
+    works.set(workKey, work);
+    const publication = {
+      publisher,
+      series,
+      language,
+      year,
+      isbn,
+      translator,
+      summary,
+      pages,
+    };
+    const complete = isbn.trim() && publisher.trim() && year.trim();
+    const key = JSON.stringify([work.id, publication, complete ? null : id]);
+    const edition = editions.get(key) ?? {
+      owner,
+      id,
+      workId: work.id,
+      ...publication,
+    };
+    editions.set(key, edition);
+    copies.push({ ...copy, owner, editionId: edition.id });
+    for (const kind of ["cover", "spine"] as const) {
+      const url = kind === "cover" ? cover : spine;
+      if (!url) continue;
+      const { bytes, type } = decode(url);
+      media.push({
+        owner,
+        id: id + ":" + kind,
+        copyId: id,
+        kind,
+        blob: new Blob([bytes], { type }),
+      });
+    }
+  }
+  return {
+    owner,
+    authors: [...authors.values()],
+    works: [...works.values()],
+    editions: [...editions.values()],
+    copies,
+    media,
+  };
+}
+
+// Check every source field and image against the linked records before any cutover.
+export async function verifyLibrary(
+  source: readonly Source[],
+  library: Library,
+) {
+  const { owner } = library;
+  function index<T extends Identity>(rows: T[]) {
+    const map = new Map<string, T>();
+    for (const row of rows) {
+      if (row.owner !== owner || !row.id || map.has(row.id))
+        throw Error("invalid identity");
+      map.set(row.id, row);
+    }
+    return map;
+  }
+  const authors = index(library.authors);
+  const works = index(library.works);
+  const editions = index(library.editions);
+  const copies = index(library.copies);
+  const media = index(library.media);
+  const usedAuthors = new Set<string>(),
+    usedWorks = new Set<string>(),
+    usedEditions = new Set<string>();
+  for (const input of source) {
+    if (input.owner !== owner) throw Error("wrong owner");
+    const book = storedBook(input);
+    const copy = copies.get(book.id);
+    if (!copy) throw Error("missing copy");
+    copies.delete(book.id);
+    const edition = editions.get(copy.editionId);
+    if (!edition) throw Error("missing edition");
+    const work = works.get(edition.workId);
+    if (!work) throw Error("missing work");
+    const author = work.authorId === null ? null : authors.get(work.authorId);
+    if (author === undefined) throw Error("missing author");
+    if (author) usedAuthors.add(author.id);
+    usedWorks.add(work.id);
+    usedEditions.add(edition.id);
+    const restored = {
+      ...edition,
+      ...copy,
+      title: work.title,
+      genre: work.genre,
+      author: author?.name ?? "",
+    };
+    for (const field of Object.keys(schema.shape) as (keyof Book)[]) {
+      if (field === "cover" || field === "spine") {
+        const url = book[field];
+        if (!url) continue;
+        const id = book.id + ":" + field;
+        const item = media.get(id);
+        if (!item || item.copyId !== book.id || item.kind !== field)
+          throw Error("missing media");
+        const { bytes, type } = decode(url);
+        const actual = new Uint8Array(await item.blob.arrayBuffer());
+        if (
+          item.blob.type !== type ||
+          bytes.length !== actual.length ||
+          bytes.some((byte, i) => byte !== actual[i])
+        )
+          throw Error("changed image");
+        media.delete(id);
+      } else if (
+        JSON.stringify(restored[field]) !== JSON.stringify(book[field])
+      ) {
+        throw Error("changed field: " + field);
+      }
+    }
+  }
+  if (
+    copies.size ||
+    media.size ||
+    usedAuthors.size !== authors.size ||
+    usedWorks.size !== works.size ||
+    usedEditions.size !== editions.size
+  )
+    throw Error("unreferenced record");
+}

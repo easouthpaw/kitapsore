@@ -66,6 +66,28 @@ try {
         .evaluateAll((books) => books.map((b) => b.ariaLabel)),
       archived.map((b) => b.title),
     );
+    const counts = await page.evaluate(async () => {
+      const { db } = await import("/src/store.ts");
+      const { splitLibrary, verifyLibrary } = await import("/src/migration.ts");
+      const results = [];
+      for (const owner of ["guest", "other"]) {
+        const rows = await db.books.where({ owner }).toArray();
+        const library = structuredClone(splitLibrary(owner, rows));
+        await verifyLibrary(rows, library);
+        results.push([
+          library.authors.length,
+          library.works.length,
+          library.editions.length,
+          library.copies.length,
+          library.media.length,
+        ]);
+      }
+      return results;
+    });
+    assert.deepEqual(counts, [
+      [1, 1, 2, 3, 1],
+      [1, 1, 2, 3, 1],
+    ]);
     const upgraded = await page.evaluate(
       () =>
         new Promise((resolve, reject) => {
@@ -111,7 +133,7 @@ try {
     await page.close();
   }
   console.log(
-    "PASS IndexedDB migrations from versions 1 and 2, version 3 baseline",
+    "PASS IndexedDB v1–3, in-memory split and Blob verification for both owners",
   );
 } finally {
   await browser.close();
