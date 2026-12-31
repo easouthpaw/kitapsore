@@ -1,7 +1,12 @@
+import type { Book } from "./book";
 import type { Library } from "./migration";
 
 export type PreviewLibrary = Omit<Library, "media"> & {
   media: (Library["media"][number] & { thumbnail: Blob | null })[];
+};
+export type MigrationInput = {
+  owner: string;
+  rows?: (Book & { owner: string })[];
 };
 export type Progress = { done: number; total: number };
 export type Reply =
@@ -11,6 +16,14 @@ export type Reply =
 // conversion work without waiting for the worker's message loop.
 export function previewMigration(
   owner: string,
+  signal: AbortSignal,
+  onProgress?: (progress: Progress) => void,
+) {
+  return runMigration({ owner }, signal, onProgress);
+}
+
+export function runMigration(
+  input: MigrationInput,
   signal: AbortSignal,
   onProgress?: (progress: Progress) => void,
 ) {
@@ -50,6 +63,10 @@ export function previewMigration(
         resolve(data.result);
       }
     };
-    worker.postMessage(owner);
+    try {
+      worker.postMessage(input);
+    } catch (error) {
+      fail(error);
+    }
   });
 }

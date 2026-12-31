@@ -1,6 +1,6 @@
 import type { Book } from "./book";
 import { splitLibrary, verifyLibrary } from "./migration";
-import type { PreviewLibrary, Reply } from "./migrationJob";
+import type { MigrationInput, PreviewLibrary, Reply } from "./migrationJob";
 
 function send(reply: Reply) {
   self.postMessage(reply);
@@ -46,9 +46,9 @@ async function thumbnail(blob: Blob) {
   }
 }
 
-async function run(owner: string) {
+async function run({ owner, rows: supplied }: MigrationInput) {
   if (!owner || typeof owner !== "string") throw Error("missing owner");
-  const rows = await snapshot(owner);
+  const rows = supplied ?? (await snapshot(owner));
   const library = splitLibrary(owner, rows);
   await verifyLibrary(rows, library);
   rows.length = 0;
@@ -64,7 +64,7 @@ async function run(owner: string) {
   send({ result: { ...library, media } });
 }
 
-self.onmessage = ({ data }: MessageEvent<string>) => {
+self.onmessage = ({ data }: MessageEvent<MigrationInput>) => {
   run(data).catch((error) =>
     send({
       error: error instanceof Error ? error.message : "migration failed",

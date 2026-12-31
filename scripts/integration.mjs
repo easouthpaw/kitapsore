@@ -63,6 +63,7 @@ if (process.argv.includes("resume")) {
       "migration-worker",
       "migration-session",
       "migration-cutover",
+      "migration-books",
       "migration-recovery",
       "browser",
       "layout",

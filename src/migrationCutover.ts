@@ -1,9 +1,9 @@
 import Dexie from "dexie";
 import { schema, storedBook, type Book } from "./book";
 import { verifyLibrary } from "./migration";
-import type { PreviewLibrary } from "./migrationJob";
+import { runMigration, type PreviewLibrary } from "./migrationJob";
 import { getSnapshot, putSnapshot, snapshotStores } from "./migrationStore";
-import { assertCurrent } from "./store";
+import { assertCurrent, differences } from "./store";
 
 // Rehearse on a disposable copy only. Legacy clients still write books.
 export function rehearsalDatabase(version: 3 | 4) {
@@ -95,32 +95,78 @@ export async function prepareCutover(
   }
 }
 
-export async function readCutover(owner: string) {
+async function readState(owner: string) {
   const db = rehearsalDatabase(4);
   try {
-    const { source, snapshot } = await db.transaction(
-      "r",
-      db.tables,
-      async () => {
-        const source = await sourceRows(db, owner);
-        const active = await db.table("manifests").get(owner);
-        return {
-          source,
-          snapshot: active ? await getSnapshot(db, owner) : null,
-        };
-      },
-    );
-    if (snapshot) {
-      try {
-        await verifyLibrary(source, snapshot);
-        return { version: 4, library: snapshot } as const;
-      } catch {
-        // A legacy client may have edited or removed rows after activation.
-        return { version: 3, books: source, reason: "invalidated" } as const;
-      }
-    }
-    return { version: 3, books: source, reason: "inactive" } as const;
+    return await db.transaction("r", db.tables, async () => {
+      const source = await sourceRows(db, owner);
+      const active = await db.table("manifests").get(owner);
+      return {
+        source,
+        snapshot: active ? await getSnapshot(db, owner) : null,
+      };
+    });
   } finally {
     db.close();
   }
+}
+
+export async function readCutover(owner: string) {
+  const { source, snapshot } = await readState(owner);
+  if (snapshot) {
+    try {
+      await verifyLibrary(source, snapshot);
+      return { version: 4, library: snapshot } as const;
+    } catch {
+      // A legacy client may have edited or removed rows after activation.
+      return { version: 3, books: source, reason: "invalidated" } as const;
+    }
+  }
+  return { version: 3, books: source, reason: "inactive" } as const;
+}
+
+type OwnedBook = Book & { owner: string };
+
+// Rebuild derived IDs and references when an edition loses its first copy.
+// Only the rehearsal uses full snapshots for individual book edits.
+export async function prepareBookChange(
+  owner: string,
+  before: OwnedBook | null,
+  after: OwnedBook | null,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  if (
+    !owner ||
+    (before && before.owner !== owner) ||
+    (after && after.owner !== owner)
+  )
+    throw Error("wrong owner");
+  const id = before?.id ?? after?.id;
+  if (!id || (after && after.id !== id)) throw Error("invalid identity");
+  const expected = before && storedBook(before);
+  const next = after && { ...schema.parse(after), owner };
+  const { source, snapshot } = await readState(owner);
+  signal.throwIfAborted();
+  if (!snapshot) throw Error("inactive");
+  const current = source.find((row) => row.id === id);
+  if (expected ? !current || differences(current, expected).length : current)
+    throw Error("stale");
+  await verifyLibrary(source, snapshot);
+  const rows = source.filter((row) => row.id !== id);
+  if (next) rows.push(next);
+  const updated = await runMigration({ owner, rows }, signal);
+  signal.throwIfAborted();
+  return async () => {
+    signal.throwIfAborted();
+    await atomicWrite(async (db) => {
+      if (!(await db.table("manifests").get(owner))) throw Error("inactive");
+      assertCurrent(await sourceRows(db, owner), source);
+      signal.throwIfAborted();
+      const books = db.table<OwnedBook>("books");
+      if (next) await books.put(next);
+      else await books.delete([owner, id]);
+      await putSnapshot(db, updated, signal);
+    });
+  };
 }
