@@ -89,13 +89,18 @@ try {
     const { verifyLibrary } = await import("/src/migration.ts");
     const progress = [];
     const start = performance.now();
-    const library = await previewMigration(
+    const preview = await previewMigration(
       "load",
       new AbortController().signal,
       ({ done }) => progress.push(done),
     );
     const ms = Math.round(performance.now() - start);
     const rows = await db.books.where({ owner: "load" }).toArray();
+    const { stageLibrary, readStagedLibrary } = await import(
+      "/src/migrationStore.ts"
+    );
+    await stageLibrary(rows, preview, new AbortController().signal);
+    const library = await readStagedLibrary("load");
     await verifyLibrary(rows, library);
     const sizes = [];
     for (const item of library.media.filter((m) => m.copyId === "b0")) {

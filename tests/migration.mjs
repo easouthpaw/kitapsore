@@ -66,18 +66,108 @@ try {
         .evaluateAll((books) => books.map((b) => b.ariaLabel)),
       archived.map((b) => b.title),
     );
-    const counts = await page.evaluate(async () => {
+    const thumbnails = await page.evaluate(async () => {
+      const { db } = await import("/src/store.ts");
+      const { stageLibrary } = await import("/src/migrationStore.ts");
+      const { previewMigration } = await import("/src/migrationJob.ts");
+      const images = [];
+      const { signal } = new AbortController();
+      for (const owner of ["guest", "other"]) {
+        const rows = await db.books.where({ owner }).toArray();
+        const library = await previewMigration(owner, signal);
+        await stageLibrary(rows, library, signal);
+        images.push(
+          Array.from(
+            new Uint8Array(await library.media[0].thumbnail.arrayBuffer()),
+          ),
+        );
+      }
+      return images;
+    });
+    if (version === 3) {
+      const interrupted = await page.evaluate(async () => {
+        const { db } = await import("/src/store.ts");
+        const { stageLibrary, readStagedLibrary } = await import(
+          "/src/migrationStore.ts"
+        );
+        const { splitLibrary, verifyLibrary } = await import(
+          "/src/migration.ts"
+        );
+        const owner = "guest";
+        const rows = await db.books.where({ owner }).toArray();
+        const next = [
+          { ...rows[0], id: "new", author: "Changed", reflection: "new note" },
+        ];
+        const replacement = splitLibrary(owner, next);
+        replacement.media[0].thumbnail = null;
+        const results = [];
+        for (const mode of ["cancel", "abort"]) {
+          const controller = new AbortController();
+          const add = IDBObjectStore.prototype.add;
+          let aborted = false;
+          IDBObjectStore.prototype.add = function (...args) {
+            const request = add.apply(this, args);
+            if (
+              this.name === "copies" &&
+              this.transaction.db.name === "KitapSore-MigrationTest"
+            ) {
+              request.addEventListener(
+                "success",
+                () => {
+                  this.transaction.addEventListener(
+                    "abort",
+                    () => {
+                      aborted = true;
+                    },
+                    { once: true },
+                  );
+                  if (mode === "cancel") controller.abort();
+                  else this.transaction.abort();
+                },
+                { capture: true, once: true },
+              );
+            }
+            return request;
+          };
+          try {
+            await stageLibrary(next, replacement, controller.signal);
+            results.push("committed");
+          } catch (error) {
+            if (mode === "cancel" && error.name !== "AbortError") throw error;
+          } finally {
+            IDBObjectStore.prototype.add = add;
+          }
+          await verifyLibrary(rows, await readStagedLibrary(owner));
+          results.push(aborted);
+        }
+        const previous = await readStagedLibrary(owner);
+        const { signal } = new AbortController();
+        await stageLibrary(next, replacement, signal);
+        await verifyLibrary(next, await readStagedLibrary(owner));
+        await stageLibrary(rows, previous, signal);
+        return results;
+      });
+      assert.deepEqual(interrupted, [true, true]);
+    }
+    await page.reload();
+    const counts = await page.evaluate(async (images) => {
       const { db } = await import("/src/store.ts");
       const { verifyLibrary } = await import("/src/migration.ts");
-      const { previewMigration } = await import("/src/migrationJob.ts");
+      const { readStagedLibrary } = await import("/src/migrationStore.ts");
       const results = [];
       for (const owner of ["guest", "other"]) {
         const rows = await db.books.where({ owner }).toArray();
-        const library = await previewMigration(
-          owner,
-          new AbortController().signal,
-        );
+        const library = await readStagedLibrary(owner);
         await verifyLibrary(rows, library);
+        const bytes = new Uint8Array(
+          await library.media[0].thumbnail.arrayBuffer(),
+        );
+        const expected = images[results.length];
+        if (
+          bytes.length !== expected.length ||
+          bytes.some((b, i) => b !== expected[i])
+        )
+          throw Error("changed thumbnail");
         const preview = await createImageBitmap(library.media[0].thumbnail);
         if (preview.width !== 1 || preview.height !== 1)
           throw Error("small image enlarged");
@@ -91,7 +181,7 @@ try {
         ]);
       }
       return results;
-    });
+    }, thumbnails);
     assert.deepEqual(counts, [
       [1, 1, 2, 3, 1],
       [1, 1, 2, 3, 1],
@@ -141,7 +231,7 @@ try {
     await page.close();
   }
   console.log(
-    "PASS IndexedDB v1–3, in-memory split and Blob verification for both owners",
+    "PASS IndexedDB v1–3, isolated staging, cancellation, transaction abort and reload for both owners",
   );
 } finally {
   await browser.close();
