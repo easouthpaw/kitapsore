@@ -266,6 +266,10 @@ footer {
   color: white;
   text-shadow: 0 1px 4px #0009;
 }
+/* Keep contacts above Firebase's fixed local emulator banner. */
+body:has(.firebase-emulator-warning) footer {
+  padding-bottom: 4rem;
+}
 footer::before,
 footer::after {
   content: "";
@@ -352,10 +356,11 @@ footer button:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-footer nav a:not(.word):hover {
+footer nav a:not(.word):hover,
+footer nav button:hover {
   background: #ffffff30;
 }
-footer nav a {
+footer nav :is(a, button) {
   padding: 7px;
 }
 @media (max-width: 1120px) {
@@ -451,7 +456,7 @@ footer nav a {
   .footer-bottom {
     gap: 10px 2px;
   }
-  footer nav a {
+  footer nav :is(a, button) {
     padding: 6px;
   }
   footer small {
@@ -947,6 +952,13 @@ dialog {
   border-radius: 22px;
   background: var(--bg);
   color: inherit;
+}
+dialog:has(.contact-address) {
+  width: min(500px, 94vw);
+}
+.contact-address {
+  margin-bottom: 16px;
+  font-size: clamp(14px, 4vw, 16px);
 }
 dialog::backdrop {
   background: #1117;

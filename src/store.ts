@@ -132,23 +132,6 @@ export function planImport(
     },
   };
 }
-export async function restore(
-  owner: string,
-  books: Book[],
-  expected: Book[],
-  choices: Map<string, Choice>,
-  replace = false,
-) {
-  return db.transaction("rw", db.books, db.previous, async () => {
-    const plan = planImport(owner, await list(owner), {
-      books,
-      expected,
-      choices,
-      replace,
-    });
-    return plan.apply(db);
-  });
-}
 export async function applyUndo(
   target: Dexie,
   owner: string,
@@ -163,9 +146,6 @@ export async function applyUndo(
   await books.where({ owner }).delete();
   await books.bulkAdd(rows.map((b) => ({ ...b, owner })));
   await previous.delete(owner);
-}
-export async function undoImport(owner: string) {
-  await db.transaction("rw", db.books, db.previous, () => applyUndo(db, owner));
 }
 export function download(name: string, content: BlobPart, type: string) {
   const a = document.createElement("a");

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
   PanelLeftClose,
   PanelLeftOpen,
@@ -44,11 +44,49 @@ const contacts = [
       <path d="M9 21v-3c-4 1-4-2-6-2.5M9 18c0-1 .2-1.8 1-2.5-3.6-.4-7-1.6-7-6 0-1.6.6-2.9 1.7-4-.2-.7-.4-2 .2-3.2 1.1 0 2.7.6 4 1.5a15 15 0 0 1 6.2 0c1.3-.9 2.9-1.5 4-1.5.6 1.2.4 2.5.2 3.2 1.1 1.1 1.7 2.4 1.7 4 0 4.4-3.4 5.6-7 6 .8.7 1 1.5 1 2.5v3" />
     </svg>,
   ],
-  ["Email", "mailto:aibolatermekbay@internet.ru", <Mail />],
 ] as const;
+const address = "aibolatermekbay@internet.ru";
+
+function EmailDialog({ t, close }: { t: T; close: () => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  const [notice, setNotice] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(address);
+      setNotice(t("Мекенжай көшірілді", "Адрес скопирован"));
+    } catch {
+      field.current?.focus();
+      field.current?.select();
+      setNotice(
+        t("Мекенжайды қолмен көшіріңіз", "Скопируйте выделенный адрес вручную"),
+      );
+    }
+  }
+  return (
+    <Dialog close={close}>
+      <h2>{t("Электрондық пошта", "Электронная почта")}</h2>
+      <input
+        ref={field}
+        className="contact-address"
+        aria-label="Email"
+        readOnly
+        value={address}
+        onClick={(e) => e.currentTarget.select()}
+      />
+      <div className="actions">
+        <button className="primary" onClick={copy}>
+          {t("Көшіру", "Скопировать адрес")}
+        </button>
+        <a href={"mailto:" + address}>{t("Поштада ашу", "Открыть в почте")}</a>
+      </div>
+      <p role="status">{notice}</p>
+    </Dialog>
+  );
+}
 
 function Footer({ t, toggleTheme }: Pick<Props, "t" | "toggleTheme">) {
   const [legal, setLegal] = useState<number | null>(null);
+  const [email, setEmail] = useState(false);
   const items = [
     [
       t("Құпиялылық саясаты", "Политика конфиденциальности"),
@@ -110,16 +148,25 @@ function Footer({ t, toggleTheme }: Pick<Props, "t" | "toggleTheme">) {
                   href={url}
                   aria-label={name}
                   title={name}
-                  target={url.startsWith("mailto:") ? undefined : "_blank"}
+                  target="_blank"
                   rel="noopener noreferrer"
                 >
                   {icon}
                 </a>
               ))}
+              <button
+                aria-label="Email"
+                title="Email"
+                aria-haspopup="dialog"
+                onClick={() => setEmail(true)}
+              >
+                <Mail />
+              </button>
             </nav>
           </div>
         </div>
       </footer>
+      {email && <EmailDialog t={t} close={() => setEmail(false)} />}
       {legal !== null && (
         <Dialog close={() => setLegal(null)}>
           <h2>{items[legal][0]}</h2>

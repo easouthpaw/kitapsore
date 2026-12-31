@@ -73,6 +73,41 @@ try {
       await checkBook(edited);
       await changeLibraryBook(owner, edited, null);
       await checkBook(null);
+      const { changeLibrary } = await import("/src/libraryImport.ts");
+      const expected = await list(owner);
+      const request = {
+        expected,
+        replace: false,
+        books: [added, { ...expected[0], reflection: "incoming" }],
+        choices: new Map([[expected[0].id, "incoming"]]),
+      };
+      const merged = await changeLibrary(owner, request);
+      if (merged.added !== 1 || merged.updated !== 1)
+        throw Error("merge counts");
+      await checkBook(added);
+      if (
+        (await changeLibrary(owner, request).catch((e) => e.message)) !==
+        "stale"
+      )
+        throw Error("stale import accepted");
+      await changeLibrary(owner, "undo");
+      await checkBook(null);
+      const replaced = await changeLibrary(owner, {
+        ...request,
+        books: [edited],
+        replace: true,
+      });
+      if (replaced.added !== 1 || (await list(owner)).length !== 1)
+        throw Error("replace");
+      await checkBook(edited);
+      await changeLibrary(owner, "undo");
+      await checkBook(null);
+      if (
+        JSON.stringify(await list(owner)) !== JSON.stringify(expected) ||
+        (await db.previous.get(owner))
+      )
+        throw Error("undo failed");
+      await db.previous.put(expected, owner);
       const rows = (await list(owner)).reverse();
       await saveOrder(db, owner, rows, [7, 7]);
       const stale = await saveOrder(db, owner, rows, [7, 7]).catch(

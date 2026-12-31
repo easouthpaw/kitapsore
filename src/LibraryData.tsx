@@ -3,13 +3,12 @@ import { Download, Upload, Share2, X, Undo2, FileArchive } from "lucide-react";
 import {
   download,
   list,
-  restore,
   db,
-  undoImport,
   type Book,
   differences,
   type Choice,
 } from "./store";
+import { changeLibrary } from "./libraryImport";
 import { readBackup, createBackup } from "./backupJob";
 import { Dialog } from "./library";
 import type { T } from "./main";
@@ -170,13 +169,12 @@ export function LibraryData({
       )
     )
       return;
-    const { added: count, updated } = await restore(
-      owner,
-      pending,
-      snapshot,
+    const { added: count, updated } = await changeLibrary(owner, {
+      books: pending,
+      expected: snapshot,
       choices,
       replace,
-    );
+    });
     closePreview();
     await reload();
     await checkUndo();
@@ -291,7 +289,7 @@ export function LibraryData({
                 )
               )
                 void perform(async () => {
-                  await undoImport(owner);
+                  await changeLibrary(owner, "undo");
                   await reload();
                   setPrevious(false);
                   setNotice(

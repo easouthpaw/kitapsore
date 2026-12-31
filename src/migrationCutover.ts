@@ -32,13 +32,13 @@ async function sourceRows(db: Dexie, owner: string) {
 }
 
 // Dexie may report AbortError when Chromium rejects the final commit for quota.
-async function atomicWrite(
-  write: (db: Dexie) => Promise<void>,
+async function atomicWrite<T>(
+  write: (db: Dexie) => Promise<T>,
   connection?: Dexie,
 ) {
   const db = connection ?? rehearsalDatabase(4);
   try {
-    await db.transaction("rw", db.tables, () => write(db));
+    return await db.transaction("rw", db.tables, async () => write(db));
   } catch (error) {
     if (
       error instanceof Dexie.AbortError &&
@@ -149,22 +149,27 @@ export async function prepareCutoverImport(
   owner: string,
   request: ImportRequest | "undo",
   signal: AbortSignal,
+  connection?: Dexie,
 ) {
   signal.throwIfAborted();
   if (!owner) throw Error("wrong owner");
   const { source, snapshot, previous } = await readState(
     owner,
     request === "undo",
+    connection,
   );
   if (!snapshot) throw Error("inactive");
   const current = source.map(storedBook);
   let rows: OwnedBook[];
-  let apply: (target: Dexie) => Promise<unknown>;
+  let apply: (target: Dexie) => Promise<{ added: number; updated: number }>;
   if (request === "undo") {
     if (!previous?.length) throw Error("no backup");
     const saved = previous.map(storedBook);
     rows = saved.map((book) => ({ ...book, owner }));
-    apply = (target) => applyUndo(target, owner, saved);
+    apply = async (target) => {
+      await applyUndo(target, owner, saved);
+      return { added: 0, updated: 0 };
+    };
   } else {
     const plan = planImport(owner, current, request);
     const merged = new Map<string, OwnedBook>();
@@ -177,14 +182,16 @@ export async function prepareCutoverImport(
   const next = await runMigration({ owner, rows }, signal);
   return async () => {
     signal.throwIfAborted();
-    await atomicWrite(async (target) => {
+    return atomicWrite(async (target) => {
       if (!(await target.table("manifests").get(owner)))
         throw Error("inactive");
       assertCurrent(await sourceRows(target, owner), current);
       signal.throwIfAborted();
-      await apply(target);
+      const counts = await apply(target);
       await putSnapshot(target, next, signal);
-    });
+      signal.throwIfAborted();
+      return counts;
+    }, connection);
   };
 }
 

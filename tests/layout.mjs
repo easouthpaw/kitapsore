@@ -113,12 +113,48 @@ try {
     "https://github.com/easouthpaw",
   );
   assert.equal(await github.getAttribute("target"), "_blank");
+  await email.click();
+  const dialog = page.locator("dialog");
+  const address = "aibolatermekbay@internet.ru";
+  assert.equal(await dialog.getByLabel("Email").inputValue(), address);
   assert.equal(
-    await email.getAttribute("href"),
-    "mailto:aibolatermekbay@internet.ru",
+    await dialog.locator("a").getAttribute("href"),
+    "mailto:" + address,
   );
-  assert.equal(await email.getAttribute("target"), null);
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        async writeText(text) {
+          window.copied = text;
+        },
+      },
+    }),
+  );
+  await dialog.getByText("Скопировать адрес").click();
+  await dialog.getByText("Адрес скопирован").waitFor();
+  assert.equal(await page.evaluate(() => window.copied), address);
+  await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 390, height: 844 });
+  await email.click();
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    }),
+  );
+  await dialog.getByText("Скопировать адрес").click();
+  await dialog.getByText("Скопируйте выделенный адрес вручную").waitFor();
+  assert.equal(
+    await dialog
+      .getByLabel("Email")
+      .evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)),
+    address,
+  );
+  await page.evaluate(() => {
+    delete navigator.clipboard;
+  });
+  await page.keyboard.press("Escape");
   await side.waitFor({ state: "hidden" });
   await toggle.click();
   await side.locator('[href="#library"]').click();
