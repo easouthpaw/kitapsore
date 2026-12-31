@@ -2,14 +2,13 @@ import { z } from "zod";
 import { schema } from "./book";
 import { maxFile, type ImportDefaults } from "./backupLimits";
 import { readManifest } from "./readManifest";
+import { decodeLibrary } from "./backupFormat";
 export async function parseBackup(f: File, existing: ImportDefaults[] = []) {
   if (f.size > maxFile) throw Error("limit");
   const zip = /\.zip$/i.test(f.name);
   let input: unknown;
   if (zip) {
-    const obj = JSON.parse(await readManifest(f));
-    if (obj.version !== 1) throw Error("version");
-    input = obj.books;
+    input = await decodeLibrary(await readManifest(f));
   } else {
     const legacy = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(await f.arrayBuffer()),

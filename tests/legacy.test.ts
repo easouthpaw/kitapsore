@@ -2,6 +2,23 @@ import { readFileSync } from "node:fs";
 import { zipSync, strToU8 } from "fflate";
 import { test, expect } from "vitest";
 import { parseBackup } from "../src/parseBackup";
+import { encodeLibrary } from "../src/backupFormat";
+
+test.each(["count", "bytes", "sha256", "scope"])(
+  "rejects invalid v2 manifest %s",
+  async (key) => {
+    const data = JSON.parse(new TextDecoder().decode(await encodeLibrary([])));
+    data.manifest[key] = {
+      count: 1,
+      bytes: 3,
+      sha256: "0".repeat(64),
+      scope: "profile",
+    }[key];
+    await expect(
+      archive(zipSync({ "library.json": strToU8(JSON.stringify(data)) })),
+    ).rejects.toThrow("integrity");
+  },
+);
 
 const manifest = strToU8(JSON.stringify({ version: 1, books: [] }));
 function archive(bytes: Uint8Array) {

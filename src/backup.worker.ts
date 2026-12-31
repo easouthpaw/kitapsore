@@ -1,16 +1,16 @@
 import { parseBackup } from "./parseBackup";
 import type { BackupRequest } from "./backupJob";
-import { maxFile, maxManifest } from "./backupLimits";
+import { maxFile } from "./backupLimits";
+import { encodeLibrary } from "./backupFormat";
 import { snapshot } from "./snapshot";
 import { storedBook } from "./book";
-import { zipSync, strToU8 } from "fflate";
+import { zipSync } from "fflate";
 
 async function compress(owner: string) {
   const rows = await snapshot(owner);
   if (rows.length > 10000) throw Error("limit");
   const books = rows.map(storedBook);
-  const bytes = strToU8(JSON.stringify({ version: 1, books }));
-  if (bytes.length > maxManifest) throw Error("limit");
+  const bytes = await encodeLibrary(books);
   const zip = zipSync({ "library.json": bytes });
   if (zip.length > maxFile) throw Error("limit");
   return new Blob([zip], { type: "application/zip" });
@@ -26,7 +26,9 @@ self.onmessage = async ({ data }: MessageEvent<BackupRequest>) => {
   } catch (e) {
     const error = e instanceof Error ? e.message : "format";
     self.postMessage({
-      error: ["limit", "duplicates"].includes(error) ? error : "format",
+      error: ["limit", "duplicates", "integrity"].includes(error)
+        ? error
+        : "format",
     });
   }
 };

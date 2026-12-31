@@ -7,7 +7,7 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
   return value;
 });
 
-// ZIP v1 contains exactly one local record followed by one directory entry.
+// ZIP v1 and v2 contain exactly one local record followed by one directory entry.
 // Check their physical boundaries even if the directory count was forged.
 export async function readManifest(file: File) {
   const bytes = await file.arrayBuffer();
