@@ -1,3 +1,4 @@
+import { holdMigration } from "./hold-migration.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 
@@ -79,25 +80,7 @@ try {
   // Stop the renderer before the final put, while all five stores are dirty.
   const interrupted = await tab();
   await interrupted.evaluate(() => window.prepare());
-  const waiting = interrupted.waitForEvent("console", {
-    predicate: (msg) => msg.text() === "manifest pending",
-    timeout: 10000,
-  });
-  await interrupted.evaluate(() => {
-    const put = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function (...args) {
-      if (this.name !== "manifests") return put.apply(this, args);
-      // Keep a real IDB request outstanding until the document is destroyed.
-      const hold = () => {
-        this.count().onsuccess = hold;
-      };
-      hold();
-      console.log("manifest pending");
-      return new EventTarget();
-    };
-    window.commit();
-  });
-  await waiting;
+  await holdMigration(interrupted);
   await interrupted.close();
   assert.deepEqual(
     await page.evaluate(async () => {
@@ -142,7 +125,70 @@ try {
     ),
     ["second", "first", 42, "first"],
   );
+  const saveNote = (expected, value) =>
+    page.evaluate(
+      async ([before, after]) => {
+        const { saveCutoverReflection } =
+          await import("/src/migrationCutover.ts");
+        await saveCutoverReflection(
+          "guest",
+          "copy",
+          before,
+          after,
+          new AbortController().signal,
+        );
+      },
+      [expected, value],
+    );
+  // Cancel after the legacy write has succeeded but before the transaction commits.
+  assert.equal(
+    await page.evaluate(async () => {
+      const { saveCutoverReflection } =
+        await import("/src/migrationCutover.ts");
+      const controller = new AbortController();
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        const request = put.apply(this, args);
+        if (this.name === "books")
+          request.addEventListener("success", () => controller.abort(), {
+            capture: true,
+          });
+        return request;
+      };
+      try {
+        return await saveCutoverReflection(
+          "guest",
+          "copy",
+          "second",
+          "cancelled",
+          controller.signal,
+        ).catch((error) => error.name);
+      } finally {
+        IDBObjectStore.prototype.put = put;
+      }
+    }),
+    "AbortError",
+  );
+  // The next edit compares both stored notes with the pre-cancellation value.
+  await saveNote("second", "new client");
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const result = await window.read("guest");
+      return [result.version, result.library.copies[0].reflection];
+    }),
+    [4, "new client"],
+  );
+  assert.equal(
+    await old.evaluate(() =>
+      window.legacy(
+        async (db) =>
+          (await db.table("books").get(["guest", "copy"])).reflection,
+      ),
+    ),
+    "new client",
+  );
   assert.equal(await edit("rollback"), 1);
+  await assert.rejects(saveNote("new client", "stale edit"), /stale/);
   assert.deepEqual(
     await page.evaluate(async () => {
       const result = await window.read("guest");

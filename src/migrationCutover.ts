@@ -1,5 +1,5 @@
 import Dexie from "dexie";
-import { storedBook, type Book } from "./book";
+import { schema, storedBook, type Book } from "./book";
 import { verifyLibrary } from "./migration";
 import type { PreviewLibrary } from "./migrationJob";
 import { getSnapshot, putSnapshot, snapshotStores } from "./migrationStore";
@@ -24,6 +24,51 @@ async function sourceRows(db: Dexie, owner: string) {
   return rows.map((row) => ({ ...storedBook(row), owner }));
 }
 
+// Dexie may report AbortError when Chromium rejects the final commit for quota.
+async function atomicWrite(write: (db: Dexie) => Promise<void>) {
+  const db = rehearsalDatabase(4);
+  try {
+    await db.transaction("rw", db.tables, () => write(db));
+  } catch (error) {
+    if (
+      error instanceof Dexie.AbortError &&
+      error.inner?.name === "QuotaExceededError"
+    )
+      throw error.inner;
+    throw error;
+  } finally {
+    db.close();
+  }
+}
+
+// During the compatibility window, each note must be visible to both clients.
+export async function saveCutoverReflection(
+  owner: string,
+  id: string,
+  expected: string,
+  value: string,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const reflection = schema.shape.reflection.parse(value);
+  await atomicWrite(async (db) => {
+    const key = [owner, id];
+    const legacy = db.table<Book>("books");
+    const copies = db.table<PreviewLibrary["copies"][number]>("copies");
+    if (!owner || !(await db.table("manifests").get(owner)))
+      throw Error("inactive");
+    if (
+      (await legacy.get(key))?.reflection !== expected ||
+      (await copies.get(key))?.reflection !== expected
+    )
+      throw Error("stale");
+    signal.throwIfAborted();
+    await legacy.update(key, { reflection });
+    await copies.update(key, { reflection });
+    signal.throwIfAborted();
+  });
+}
+
 export async function prepareCutover(
   owner: string,
   preview: PreviewLibrary,
@@ -39,16 +84,11 @@ export async function prepareCutover(
     signal.throwIfAborted();
     return async () => {
       signal.throwIfAborted();
-      const target = rehearsalDatabase(4);
-      try {
-        await target.transaction("rw", target.tables, async () => {
-          assertCurrent(await sourceRows(target, owner), source);
-          // The manifest doubles as the active version marker.
-          await putSnapshot(target, snapshot, signal);
-        });
-      } finally {
-        target.close();
-      }
+      await atomicWrite(async (target) => {
+        assertCurrent(await sourceRows(target, owner), source);
+        // The manifest doubles as the active version marker.
+        await putSnapshot(target, snapshot, signal);
+      });
     };
   } finally {
     db.close();
