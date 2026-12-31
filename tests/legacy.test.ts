@@ -1,12 +1,49 @@
 import { readFileSync } from "node:fs";
+import { zipSync, strToU8 } from "fflate";
 import { test, expect } from "vitest";
-import { readFile } from "../src/store";
+import { parseBackup } from "../src/parseBackup";
+
+const manifest = strToU8(JSON.stringify({ version: 1, books: [] }));
+function archive(bytes: Uint8Array) {
+  return parseBackup(new File([new Uint8Array(bytes)], "backup.zip"));
+}
+test.each([0, 6] as const)("reads ZIP compression level %i", async (level) => {
+  await expect(
+    archive(zipSync({ "library.json": manifest }, { level })),
+  ).resolves.toEqual([]);
+});
+test.each([1, -1, 200_000_001])(
+  "checks declared and actual sizes (%i)",
+  async (delta) => {
+    const zip = zipSync({ "library.json": manifest });
+    const view = new DataView(zip.buffer);
+    const dir = view.getUint32(zip.length - 6, true);
+    for (const offset of [22, dir + 24])
+      view.setUint32(offset, manifest.length + delta, true);
+    await expect(archive(zip)).rejects.toThrow(
+      delta > 200_000_000 ? "limit" : "format",
+    );
+  },
+);
+test("rejects a forged checksum even with valid JSON", async () => {
+  const zip = zipSync({ "library.json": manifest });
+  const dir = new DataView(zip.buffer).getUint32(zip.length - 6, true);
+  zip[14] ^= 1;
+  zip[dir + 16] ^= 1;
+  await expect(archive(zip)).rejects.toThrow("format");
+});
+test("rejects extra files even with a forged directory count", async () => {
+  const zip = zipSync({ "library.json": manifest, extra: new Uint8Array() });
+  await expect(archive(zip)).rejects.toThrow("format");
+  zip[zip.length - 14] = zip[zip.length - 12] = 1;
+  await expect(archive(zip)).rejects.toThrow("format");
+});
 
 test.each(["legacy.json", "library-v1.zip"])(
   "reads archived %s without merging copies",
   async (name) => {
     const bytes = readFileSync(new URL("./fixtures/" + name, import.meta.url));
-    const books = await readFile(new File([new Uint8Array(bytes)], name));
+    const books = await parseBackup(new File([new Uint8Array(bytes)], name));
     expect(books.map((b) => b.id)).toEqual(["copy-a", "copy-b", "copy-c"]);
     expect(new Set(books.map((b) => b.title)).size).toBe(1);
     expect(new Set(books.map((b) => b.publisher)).size).toBe(2);

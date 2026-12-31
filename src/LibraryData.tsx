@@ -3,7 +3,6 @@ import { Download, Upload, Share2, X, Undo2, FileArchive } from "lucide-react";
 import {
   backup,
   list,
-  readFile,
   restore,
   db,
   undoImport,
@@ -11,6 +10,7 @@ import {
   differences,
   type Choice,
 } from "./store";
+import { readBackup } from "./readBackup";
 import { Dialog } from "./library";
 import type { T } from "./main";
 
@@ -104,6 +104,7 @@ export function LibraryData({
     try {
       await fn();
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
       const reason = e instanceof Error ? e.message : "";
       if (reason === "stale") {
         closePreview();
@@ -243,7 +244,7 @@ export function LibraryData({
                 async () =>
                   preview(
                     f.name,
-                    await readFile(f, books),
+                    await readBackup(owner, f, books),
                     !/\.zip$/i.test(f.name),
                   ),
                 true,

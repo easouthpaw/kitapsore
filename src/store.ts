@@ -1,6 +1,6 @@
 import Dexie, { type Table } from "dexie";
-import { z } from "zod";
-import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
+import { maxFile, maxManifest } from "./backupLimits";
+import { zipSync, strToU8 } from "fflate";
 import { schema, storedBook, type Book } from "./book";
 export { schema, type Book } from "./book";
 type Row = Book & { owner: string };
@@ -91,8 +91,7 @@ export function download(name: string, content: BlobPart, type: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-const maxFile = 100_000_000,
-  maxManifest = 200_000_000;
+
 export function backup(books: Book[]) {
   const bytes = strToU8(JSON.stringify({ version: 1, books }));
   if (bytes.length > maxManifest || books.length > 10000) throw Error("limit");
@@ -103,47 +102,6 @@ export function backup(books: Book[]) {
     zip,
     "application/zip",
   );
-}
-export async function readFile(f: File, existing: Book[] = []) {
-  if (f.size > maxFile) throw Error("limit");
-  const raw = new Uint8Array(await f.arrayBuffer());
-  const zip = /\.zip$/i.test(f.name);
-  let input: unknown;
-  if (zip) {
-    let files = 0;
-    const data = unzipSync(raw, {
-      filter: (entry) => {
-        if (++files !== 1 || entry.name !== "library.json")
-          throw Error("format");
-        if (entry.originalSize > maxManifest) throw Error("limit");
-        return true;
-      },
-    });
-    const obj = JSON.parse(strFromU8(data["library.json"]));
-    if (obj.version !== 1) throw Error("version");
-    input = obj.books;
-  } else {
-    const legacy = JSON.parse(new TextDecoder().decode(raw));
-    if (!Array.isArray(legacy) || legacy.length > 10000) throw Error("format");
-    const local = new Map(existing.map((b) => [b.id, b]));
-    input = legacy.map((x) => ({
-      ...x,
-      added: x.added === undefined ? local.get(x.id)?.added : x.added,
-      order: x.order === undefined ? local.get(x.id)?.order : x.order,
-      summary: x.summary || x.annotation || "",
-      year: String(x.year || ""),
-      visible: false,
-      quotes: [],
-      cover: x.cover || undefined,
-      spine: x.spine || undefined,
-    }));
-  }
-  const books = z.array(schema).max(10000).parse(input);
-  if (new Set(books.map((b) => b.id)).size !== books.length)
-    throw Error("duplicates");
-  if (books.some((b) => b.pages && b.current > b.pages))
-    throw Error("progress");
-  return books;
 }
 export function progress(b: Book, page: number, status: Book["status"]) {
   const current =

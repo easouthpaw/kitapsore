@@ -17,6 +17,23 @@ try {
   await p.locator("header").getByText("Рус", { exact: true }).click();
   const box = p.locator(".library-data");
   await box.waitFor();
+  assert.equal(
+    await p.evaluate(async () => {
+      const { readBackup } = await import("/src/readBackup.ts");
+      const { librarySession, setLibraryOwner } =
+        await import("/src/librarySession.ts");
+      const { owner } = librarySession();
+      const file = new File(["[]"], "legacy.json");
+      const pending = readBackup(owner, file, []);
+      setLibraryOwner("other-test-owner");
+      setLibraryOwner(owner);
+      return pending.then(
+        () => "unexpected success",
+        (error) => error.name,
+      );
+    }),
+    "AbortError",
+  );
   assert.equal(await box.locator("input[type=file]").isVisible(), false);
   await box.screenshot({ path: "test-results/backup-actions.png" });
   const choose = async (data) => {

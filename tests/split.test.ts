@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { schema, readFile } from "../src/store";
+import { schema } from "../src/book";
+import { parseBackup } from "../src/parseBackup";
 import { splitLibrary, verifyLibrary, type Library } from "../src/migration";
 
 const owner = "guest";
 async function fixture(name = "library-v1.zip") {
   const bytes = readFileSync(new URL("./fixtures/" + name, import.meta.url));
-  const books = await readFile(new File([new Uint8Array(bytes)], name));
+  const books = await parseBackup(new File([new Uint8Array(bytes)], name));
   return books.map((book) => ({ ...book, owner }));
 }
 
