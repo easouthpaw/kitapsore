@@ -16,10 +16,7 @@ type Manifest = { owner: string; counts: Record<Section, number> };
 // Isolated rehearsal only. No production database handle or configurable target.
 function stagingDatabase() {
   const db = new Dexie("KitapSore-MigrationTest");
-  db.version(1).stores({
-    manifests: "owner",
-    ...Object.fromEntries(sections.map((name) => [name, "[owner+id],owner"])),
-  });
+  db.version(1).stores(snapshotStores);
   return db;
 }
 
@@ -38,23 +35,12 @@ export async function stageLibrary(
 }
 
 async function writeSnapshot(snapshot: PreviewLibrary, signal: AbortSignal) {
-  const { owner } = snapshot;
   signal.throwIfAborted();
   const db = stagingDatabase();
   try {
-    await db.transaction("rw", db.tables, async () => {
-      const counts = {} as Manifest["counts"];
-      for (const name of sections) {
-        signal.throwIfAborted();
-        const table = db.table<PreviewLibrary[Section][number]>(name);
-        await table.where("owner").equals(owner).delete();
-        await table.bulkAdd(snapshot[name]);
-        counts[name] = snapshot[name].length;
-      }
-      signal.throwIfAborted();
-      await db.table<Manifest>("manifests").put({ owner, counts });
-      signal.throwIfAborted();
-    });
+    await db.transaction("rw", db.tables, () =>
+      putSnapshot(db, snapshot, signal),
+    );
   } finally {
     db.close();
   }
@@ -106,29 +92,59 @@ export async function readStagedLibrary(
 ): Promise<PreviewLibrary> {
   const db = stagingDatabase();
   try {
-    return await db.transaction("r", db.tables, async () => {
-      const manifest = await db.table<Manifest>("manifests").get(owner);
-      if (!manifest) throw Error("missing snapshot");
-      async function read<K extends Section>(name: K) {
-        const rows = await db
-          .table<PreviewLibrary[K][number]>(name)
-          .where("owner")
-          .equals(owner)
-          .toArray();
-        if (rows.length !== manifest?.counts[name])
-          throw Error("incomplete snapshot");
-        return rows;
-      }
-      return {
-        owner,
-        authors: await read("authors"),
-        works: await read("works"),
-        editions: await read("editions"),
-        copies: await read("copies"),
-        media: await read("media"),
-      };
-    });
+    return await db.transaction("r", db.tables, () => getSnapshot(db, owner));
   } finally {
     db.close();
   }
+}
+
+export const snapshotStores = {
+  manifests: "owner",
+  ...Object.fromEntries(sections.map((name) => [name, "[owner+id],owner"])),
+};
+
+// The caller controls the transaction so a cutover can include the legacy rows.
+export async function putSnapshot(
+  db: Dexie,
+  snapshot: PreviewLibrary,
+  signal: AbortSignal,
+) {
+  const { owner } = snapshot;
+  const counts = {} as Manifest["counts"];
+  for (const name of sections) {
+    signal.throwIfAborted();
+    const table = db.table<PreviewLibrary[Section][number]>(name);
+    await table.where("owner").equals(owner).delete();
+    await table.bulkAdd(snapshot[name]);
+    counts[name] = snapshot[name].length;
+  }
+  signal.throwIfAborted();
+  await db.table<Manifest>("manifests").put({ owner, counts });
+  signal.throwIfAborted();
+}
+
+export async function getSnapshot(
+  db: Dexie,
+  owner: string,
+): Promise<PreviewLibrary> {
+  const manifest = await db.table<Manifest>("manifests").get(owner);
+  if (!manifest) throw Error("missing snapshot");
+  async function read<K extends Section>(name: K) {
+    const rows = await db
+      .table<PreviewLibrary[K][number]>(name)
+      .where("owner")
+      .equals(owner)
+      .toArray();
+    if (rows.length !== manifest?.counts[name])
+      throw Error("incomplete snapshot");
+    return rows;
+  }
+  return {
+    owner,
+    authors: await read("authors"),
+    works: await read("works"),
+    editions: await read("editions"),
+    copies: await read("copies"),
+    media: await read("media"),
+  };
 }
