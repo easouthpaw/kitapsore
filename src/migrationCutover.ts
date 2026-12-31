@@ -83,11 +83,12 @@ export async function prepareCutover(
   owner: string,
   preview: PreviewLibrary,
   signal: AbortSignal,
+  connection?: Dexie,
 ) {
   signal.throwIfAborted();
   if (!owner || preview.owner !== owner) throw Error("wrong owner");
   const snapshot = structuredClone(preview);
-  const db = rehearsalDatabase(4);
+  const db = connection ?? rehearsalDatabase(4);
   try {
     const source = await sourceRows(db, owner);
     await verifyLibrary(source, snapshot);
@@ -98,10 +99,10 @@ export async function prepareCutover(
         assertCurrent(await sourceRows(target, owner), source);
         // The manifest doubles as the active version marker.
         await putSnapshot(target, snapshot, signal);
-      });
+      }, connection);
     };
   } finally {
-    db.close();
+    if (!connection) db.close();
   }
 }
 
@@ -128,8 +129,8 @@ async function readState(
   }
 }
 
-export async function readCutover(owner: string) {
-  const { source, snapshot } = await readState(owner);
+export async function readCutover(owner: string, connection?: Dexie) {
+  const { source, snapshot } = await readState(owner, false, connection);
   if (snapshot) {
     try {
       await verifyLibrary(source, snapshot);
