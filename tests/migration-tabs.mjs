@@ -15,9 +15,14 @@ try {
     const { db, schema } = await import("/src/store.ts");
     await db.books.add({
       ...schema.parse({ id: "a", title: "Book" }),
-      owner: "reader",
+      owner: "guest",
     });
   });
+  const app = await context.newPage();
+  app.setDefaultTimeout(12000);
+  await app.goto(`http://127.0.0.1:${port}/#library`);
+  await app.locator(".book").waitFor();
+  await app.locator("header").getByText("Рус", { exact: true }).click();
   await current.evaluate(async () => {
     const { db } = await import("/src/store.ts");
     const { snapshotStores } = await import("/src/migrationStore.ts");
@@ -29,13 +34,13 @@ try {
     const signal = new AbortController().signal;
     window.prepare = async () =>
       prepareCutover(
-        "reader",
-        await previewMigration("reader", signal),
+        "guest",
+        await previewMigration("guest", signal),
         signal,
         db,
       );
     window.read = async () => {
-      const state = await readCutover("reader", db);
+      const state = await readCutover("guest", db);
       return [
         state.version,
         state.version === 4
@@ -54,11 +59,17 @@ try {
     false,
   );
   assert.deepEqual(await current.evaluate(() => window.read()), [4, ""]);
+  await app.getByText(/Библиотека изменилась в другой вкладке/).waitFor();
+  assert.equal(await app.locator(".book").count(), 0);
+  assert.equal(
+    await app.evaluate(async () => (await import("/src/store.ts")).db.isOpen()),
+    false,
+  );
   await legacy.reload();
   const edit = (reflection) =>
     legacy.evaluate(async (value) => {
       const { db } = await import("/src/store.ts");
-      return db.books.update(["reader", "a"], { reflection: value });
+      return db.books.update(["guest", "a"], { reflection: value });
     }, reflection);
   assert.equal(await edit("first"), 1);
   assert.deepEqual(await current.evaluate(() => window.read()), [3, "first"]);
@@ -71,10 +82,41 @@ try {
     /stale/,
   );
   assert.deepEqual(await current.evaluate(() => window.read()), [3, "second"]);
-  await current.evaluate(async () => (await window.prepare())());
+  await app.getByRole("button", { name: "Обновить страницу" }).click();
+  await app.locator(".book").waitFor();
   assert.deepEqual(await current.evaluate(() => window.read()), [4, "second"]);
+  await app.evaluate(async () => {
+    const { list, db } = await import("/src/store.ts");
+    const { changeLibraryBook } = await import("/src/bookChange.ts");
+    if (db.verno !== 4) throw Error("wrong schema");
+    const [before] = await list("guest");
+    await changeLibraryBook("guest", before, {
+      ...before,
+      reflection: "third",
+    });
+  });
+  assert.deepEqual(await current.evaluate(() => window.read()), [4, "third"]);
+  // A physically incomplete snapshot must not be mistaken for an empty shelf.
+  await current.evaluate(async () => {
+    const { db } = await import("/src/store.ts");
+    await db.table("copies").delete(["guest", "a"]);
+  });
+  await app.reload();
+  await app.getByText(/Не удалось проверить полку/).waitFor();
+  assert.equal(await app.locator(".book").count(), 0);
+  assert.equal(
+    await legacy.evaluate(async () => {
+      const { list } = await import("/src/store.ts");
+      return (await list("guest"))[0].reflection;
+    }),
+    "third",
+  );
+  await current.evaluate(async () => (await window.prepare())());
+  await app.reload();
+  await app.locator(".book").waitFor();
+  assert.deepEqual(await current.evaluate(() => window.read()), [4, "third"]);
   console.log(
-    "PASS open v3 tab, upgrade, legacy edits, stale rejection and v4 recovery",
+    "PASS upgrade notice, legacy edits, v4 recovery, incomplete snapshot and retry",
   );
 } finally {
   await browser.close();

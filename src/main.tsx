@@ -24,11 +24,13 @@ import { Library, Share } from "./library";
 import "@fontsource-variable/onest";
 import { Layout } from "./Layout";
 import { useBackground } from "./Background";
-import { setLibraryOwner } from "./librarySession";
+import { librarySession, setLibraryOwner } from "./librarySession";
 import "./style.css";
 const emulated =
   import.meta.env.DEV &&
-  ["demo-kitapsore","demo-kitapsore-ci"].includes(import.meta.env.VITE_FIREBASE_PROJECT_ID);
+  ["demo-kitapsore", "demo-kitapsore-ci"].includes(
+    import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  );
 const configured = !!(
   import.meta.env.VITE_FIREBASE_API_KEY &&
   import.meta.env.VITE_FIREBASE_AUTH_DOMAIN &&
@@ -80,6 +82,8 @@ function App() {
     [dark, D] = useState(localStorage["ms-theme"] === "dark"),
     [session, S] = useState<Session | null>(null),
     [ready, R] = useState(!configured),
+    [profileSignal, setProfileSignal] = useState<AbortSignal>(),
+    [checked, setChecked] = useState<AbortSignal>(),
     [error, E] = useState(""),
     [share, H] = useState(false),
     [books, B] = useState<Book[]>([]),
@@ -115,16 +119,28 @@ function App() {
     localStorage["ms-theme"] = dark ? "dark" : "light";
   }, [lang, dark]);
   useEffect(() => {
-    if (!configured) setLibraryOwner("guest");
+    let unsubscribe: (() => void) | undefined;
+    let previousSignal: AbortSignal | undefined;
+    if (!configured) {
+      setLibraryOwner("guest");
+      setProfileSignal(librarySession().signal);
+    }
     if (configured)
       api()
-        .then((c) =>
-          c.watch(
+        .then((c) => {
+          if (expired) return;
+          unsubscribe = c.watch(
             (s) => {
+              if (expired) return;
               setLibraryOwner(s?.profile ? s.uid : "guest");
-              revision.current++;
-              B([]);
-              H(false);
+              const { signal } = librarySession();
+              if (signal !== previousSignal) {
+                previousSignal = signal;
+                revision.current++;
+                setProfileSignal(signal);
+                B([]);
+                H(false);
+              }
               S(s);
               R(true);
               E("");
@@ -142,14 +158,41 @@ function App() {
                   t("Профиль ашылмады", "Не удалось загрузить профиль"),
               );
             },
-            () => setLibraryOwner(null),
-          ),
-        )
+            () => {
+              setLibraryOwner(null);
+              setProfileSignal(undefined);
+            },
+          );
+        })
         .catch(() => E("Firebase · Offline"));
+    return () => unsubscribe?.();
   }, []);
   useEffect(() => {
-    if (ready) reload().catch(() => E("IndexedDB"));
-  }, [owner, ready, session]);
+    if (!ready || !profileSignal) return;
+    const signal = profileSignal;
+    let live = true;
+    async function openProfile() {
+      if (db.verno === 4) {
+        const { checkProfileSnapshot } = await import("./migrationCutover");
+        await checkProfileSnapshot(db, owner, signal);
+      }
+      if (!live || signal.aborted) return;
+      await reload();
+      if (live && !signal.aborted) setChecked(signal);
+    }
+    openProfile().catch(() => {
+      if (live && !signal.aborted)
+        E(
+          t(
+            "Сөрені тексеру мүмкін болмады. Бетті жаңартыңыз.",
+            "Не удалось проверить полку. Обновите страницу.",
+          ),
+        );
+    });
+    return () => {
+      live = false;
+    };
+  }, [owner, ready, profileSignal]);
   async function run(fn: () => Promise<unknown>, success = "") {
     W(true);
     N("");
@@ -461,7 +504,7 @@ function App() {
               </p>
             </section>
           </main>
-        ) : !ready ? (
+        ) : !ready || !profileSignal || checked !== profileSignal ? (
           <main className="wrap">
             {error || "…"}
             {error && (
@@ -584,4 +627,53 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const root = createRoot(document.getElementById("root")!);
+let expired = false;
+function stopLibrary(changed: boolean) {
+  expired = true;
+  setLibraryOwner(null);
+  db.close();
+  const t: T = (kk, ru) => (localStorage.lang === "ru" ? ru : kk);
+  root.render(
+    <main className="wrap">
+      <h1>KitapSöre</h1>
+      <p role="alert">
+        {changed
+          ? t(
+              "Басқа қойындыда кітапхана өзгерді. Жалғастыру үшін бетті жаңартыңыз.",
+              "Библиотека изменилась в другой вкладке. Обновите страницу, чтобы продолжить.",
+            )
+          : t(
+              "Кітапхана ашылмады. Бетті жаңартыңыз.",
+              "Не удалось открыть библиотеку. Обновите страницу.",
+            )}
+      </p>
+      <button className="primary" onClick={() => location.reload()}>
+        {t("Бетті жаңарту", "Обновить страницу")}
+      </button>
+    </main>,
+  );
+}
+db.on("versionchange", () => {
+  stopLibrary(true);
+  // Keep auto-open disabled until the user reloads this tab.
+  return false;
+});
+async function start() {
+  await db.open();
+  // Dexie can open a newer native database with only the v3 tables mapped.
+  if (db.backendDB().version === 40) {
+    const { snapshotStores } = await import("./migrationStore");
+    if (expired) return;
+    db.close();
+    db.version(4).stores(snapshotStores);
+    await db.open();
+  }
+  if (expired) return;
+  if (db.backendDB().version !== db.verno * 10)
+    throw Error("unsupported schema");
+  root.render(<App />);
+}
+start().catch(() => {
+  if (!expired) stopLibrary(false);
+});

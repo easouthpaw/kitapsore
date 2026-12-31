@@ -143,6 +143,28 @@ export async function readCutover(owner: string, connection?: Dexie) {
   return { version: 3, books: source, reason: "inactive" } as const;
 }
 
+// During rollback support, books remains the complete, authoritative copy.
+// Never activate a profile that hasn't already switched to the new schema.
+export async function checkProfileSnapshot(
+  db: Dexie,
+  owner: string,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const { source, snapshot } = await readState(owner, false, db);
+  signal.throwIfAborted();
+  if (!snapshot) return;
+  try {
+    await verifyLibrary(source, snapshot);
+  } catch {
+    const rebuilt = await runMigration({ owner, rows: source }, signal);
+    const commit = await prepareCutover(owner, rebuilt, signal, db);
+    await commit();
+  }
+  signal.throwIfAborted();
+  assertCurrent(await sourceRows(db, owner), source);
+}
+
 type OwnedBook = Book & { owner: string };
 
 // Bulk changes rebuild the whole snapshot before opening the write transaction.
