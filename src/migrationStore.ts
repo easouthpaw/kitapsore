@@ -1,7 +1,13 @@
 import Dexie from "dexie";
 import type { Book } from "./book";
 import { verifyLibrary } from "./migration";
-import type { PreviewLibrary } from "./migrationJob";
+import {
+  previewMigration,
+  type PreviewLibrary,
+  type Progress,
+} from "./migrationJob";
+import { librarySession } from "./librarySession";
+import { assertCurrent, list } from "./store";
 
 const sections = ["authors", "works", "editions", "copies", "media"] as const;
 type Section = (typeof sections)[number];
@@ -28,6 +34,11 @@ export async function stageLibrary(
   const { owner } = snapshot;
   if (!owner) throw Error("missing owner");
   await verifyLibrary(source, snapshot);
+  await writeSnapshot(snapshot, signal);
+}
+
+async function writeSnapshot(snapshot: PreviewLibrary, signal: AbortSignal) {
+  const { owner } = snapshot;
   signal.throwIfAborted();
   const db = stagingDatabase();
   try {
@@ -47,6 +58,47 @@ export async function stageLibrary(
   } finally {
     db.close();
   }
+}
+
+// The two databases cannot share a transaction. Only a freshly checked result
+// may be used by the active profile, never the raw contents of the staging DB.
+export async function prepareMigration(
+  cancel: AbortSignal,
+  onProgress?: (progress: Progress) => void,
+) {
+  const session = librarySession();
+  const { owner } = session;
+  const signal = AbortSignal.any([cancel, session.signal]);
+  signal.throwIfAborted();
+  const source = (await list(owner)).map((book) => ({ ...book, owner }));
+  const snapshot = await previewMigration(owner, signal, onProgress);
+  await verifyLibrary(source, snapshot);
+  async function checkSource() {
+    signal.throwIfAborted();
+    const current = await list(owner);
+    signal.throwIfAborted();
+    assertCurrent(current, source);
+  }
+  await checkSource();
+  return {
+    async save() {
+      await checkSource();
+      await writeSnapshot(snapshot, signal);
+      await checkSource();
+    },
+  };
+}
+
+export async function readCurrentMigration() {
+  const { owner, signal } = librarySession();
+  const snapshot = await readStagedLibrary(owner);
+  signal.throwIfAborted();
+  const source = (await list(owner)).map((book) => ({ ...book, owner }));
+  await verifyLibrary(source, snapshot);
+  const current = await list(owner);
+  signal.throwIfAborted();
+  assertCurrent(current, source);
+  return snapshot;
 }
 
 export async function readStagedLibrary(

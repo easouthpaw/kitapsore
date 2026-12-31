@@ -29,6 +29,18 @@ export function differences(a: Book, b: Book) {
   );
 }
 export type Choice = "keep" | "incoming";
+export function assertCurrent(current: Book[], expected: readonly Book[]) {
+  const byId = new Map(current.map((b) => [b.id, b]));
+  if (
+    current.length !== expected.length ||
+    expected.some((b) => {
+      const row = byId.get(b.id);
+      return !row || differences(row, b).length;
+    })
+  )
+    throw Error("stale");
+  return byId;
+}
 export async function restore(
   owner: string,
   books: Book[],
@@ -41,15 +53,7 @@ export async function restore(
     throw Error("duplicates");
   return db.transaction("rw", db.books, db.previous, async () => {
     const current = await list(owner);
-    const byId = new Map(current.map((b) => [b.id, b]));
-    if (
-      current.length !== expected.length ||
-      expected.some((b) => {
-        const row = byId.get(b.id);
-        return !row || differences(row, b).length;
-      })
-    )
-      throw Error("stale");
+    const byId = assertCurrent(current, expected);
     const writes: Row[] = [];
     let updated = 0;
     for (const book of books) {

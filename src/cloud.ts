@@ -45,10 +45,13 @@ export type Profile = {
   avatar: number;
 };
 export type Session = { uid: string; email: string; profile?: Profile };
-export function watch(fn: (s: Session | null) => void, fail: () => void) {
+export function watch(fn: (s: Session | null) => void, fail: () => void, changing: () => void) {
   let seq = 0;
+  let uid: string | undefined;
   return onIdTokenChanged(auth, async (u) => {
     const n = ++seq;
+    if (uid !== u?.uid) changing();
+    uid = u?.uid;
     if (!u) return fn(null);
     const session = { uid: u.uid, email: u.email || "" };
     if (!u.emailVerified) return fn(session);

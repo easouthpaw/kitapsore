@@ -61,6 +61,7 @@ if (process.argv.includes("resume")) {
       "security",
       "migration",
       "migration-worker",
+      "migration-session",
       "browser",
       "layout",
       "import-shelf",

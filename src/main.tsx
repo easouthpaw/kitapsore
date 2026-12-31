@@ -24,6 +24,7 @@ import { Library, Share } from "./library";
 import "@fontsource-variable/onest";
 import { Layout } from "./Layout";
 import { useBackground } from "./Background";
+import { setLibraryOwner } from "./librarySession";
 import "./style.css";
 const emulated =
   import.meta.env.DEV &&
@@ -114,11 +115,13 @@ function App() {
     localStorage["ms-theme"] = dark ? "dark" : "light";
   }, [lang, dark]);
   useEffect(() => {
+    if (!configured) setLibraryOwner("guest");
     if (configured)
       api()
         .then((c) =>
           c.watch(
             (s) => {
+              setLibraryOwner(s?.profile ? s.uid : "guest");
               revision.current++;
               B([]);
               H(false);
@@ -132,12 +135,14 @@ function App() {
               }
             },
             () => {
+              setLibraryOwner(null);
               R(false);
               E(
                 "Firebase · " +
                   t("Профиль ашылмады", "Не удалось загрузить профиль"),
               );
             },
+            () => setLibraryOwner(null),
           ),
         )
         .catch(() => E("Firebase · Offline"));

@@ -94,12 +94,29 @@ try {
   await p.locator(".card .bg-books").waitFor();
   await p.locator('aside a[href="#profile"]').click();
 
+  await p.evaluate(async () => {
+    const { prepareMigration } = await import("/src/migrationStore.ts");
+    window.pendingMigration = await prepareMigration(new AbortController().signal);
+  });
   await p.getByText("Выйти").click();
   await p.getByText("Войти в KitapSöre").waitFor();
   assert.equal((await p.locator(".metrics b").first().innerText()).trim(), "0");
   await fill();
   await p.getByText("Войти", { exact: true }).click();
   await p.locator(".identity h2").getByText("Test Reader").waitFor();
+
+  const migration = await p.evaluate(async () => {
+    try {
+      await window.pendingMigration.save();
+      return "unexpected commit";
+    } catch (error) {
+      return error.name;
+    } finally {
+      delete window.pendingMigration;
+    }
+  });
+  assert.equal(migration, "AbortError");
+  console.log("PASS logout invalidates migration even after login to the same account");
 
   assert.equal(await p.locator(".identity span").innerText(), id);
   await p.locator(".card .bg-books").waitFor();
