@@ -17,7 +17,7 @@ import {
   X,
   ShieldCheck,
 } from "lucide-react";
-import { db, list, type Book } from "./store";
+import { clearOwner, db, list, type Book } from "./store";
 import type { Session, Profile } from "./cloud";
 import { LibraryData } from "./LibraryData";
 import { Library, Share } from "./library";
@@ -555,9 +555,7 @@ function App() {
                                 )
                               ) {
                                 await (await api()).remove();
-                                await db.books.where({ owner }).delete();
-                                await db.backgrounds.delete(owner);
-                                await db.previous.delete(owner);
+                                await clearOwner(db, owner);
                               }
                             })
                           }

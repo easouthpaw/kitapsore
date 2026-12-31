@@ -9,7 +9,9 @@ export function snapshot(owner: string) {
     request.onsuccess = () => {
       const db = request.result;
       try {
-        if (db.version !== 30) throw Error("expected KitapSore v3");
+        // Both versions keep the complete books projection during cutover.
+        if (db.version !== 30 && db.version !== 40)
+          throw Error("expected KitapSore v3 or v4");
         const tx = db.transaction("books", "readonly");
         const rows = tx.objectStore("books").index("owner").getAll(owner);
         tx.oncomplete = () => resolve(rows.result);

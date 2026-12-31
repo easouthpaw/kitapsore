@@ -7,15 +7,9 @@ import {
   type Progress,
 } from "./migrationJob";
 import { librarySession } from "./librarySession";
-import { assertCurrent, list } from "./store";
+import { assertCurrent, list, sections } from "./store";
 
-export const sections = [
-  "authors",
-  "works",
-  "editions",
-  "copies",
-  "media",
-] as const;
+export { sections };
 type Section = (typeof sections)[number];
 export type Manifest = { owner: string; counts: Record<Section, number> };
 

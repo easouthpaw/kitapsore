@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { chromium } from "@playwright/test";
+
+const browser = await chromium.launch({
+  channel: process.env.CI ? "chromium" : "chrome",
+});
+try {
+  const port = process.env.KS_INTEGRATION === "1" ? 5274 : 5173;
+  for (const version of [3, 4]) {
+    const page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${port}/icon.svg`);
+    const result = await page.evaluate(async (version) => {
+      const { db, schema, saveOrder, clearOwner, list } =
+        await import("/src/store.ts");
+      const { putSnapshot, snapshotStores } =
+        await import("/src/migrationStore.ts");
+      const { previewMigration } = await import("/src/migrationJob.ts");
+      const { setLibraryOwner } = await import("/src/librarySession.ts");
+      const { createBackup, readBackup } = await import("/src/backupJob.ts");
+      const owners = ["reader", "other"];
+      for (const owner of owners) {
+        const books = ["a", "b"].map((id) =>
+          schema.parse({
+            id,
+            title: owner + id,
+            author: owner,
+            order: 7,
+            cover:
+              "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          }),
+        );
+        await db.books.bulkAdd(books.map((book) => ({ ...book, owner })));
+        await db.previous.put(books, owner);
+        await db.backgrounds.put({ kind: "books", position: 50 }, owner);
+      }
+      if (version === 4) {
+        db.close();
+        db.version(4).stores(snapshotStores);
+        await db.open();
+        const signal = new AbortController().signal;
+        for (const owner of owners) {
+          const data = await previewMigration(owner, signal);
+          await db.transaction("rw", db.tables, () =>
+            putSnapshot(db, data, signal),
+          );
+        }
+      }
+      const owner = owners[0];
+      setLibraryOwner(owner);
+      const rows = (await list(owner)).reverse();
+      await saveOrder(db, owner, rows, [7, 7]);
+      const stale = await saveOrder(db, owner, rows, [7, 7]).catch(
+        (e) => e.message,
+      );
+      const file = new File([await createBackup(owner)], "books.zip");
+      const restored = await readBackup(owner, file, []);
+      const copies =
+        version === 4
+          ? await db.table("copies").where({ owner }).toArray()
+          : [];
+      async function counts(owner) {
+        return Promise.all(
+          db.tables.map((table) =>
+            ["previous", "backgrounds", "manifests"].includes(table.name)
+              ? table.where(":id").equals(owner).count()
+              : table.where({ owner }).count(),
+          ),
+        );
+      }
+      const before = await counts(owner);
+      const aborted = await db
+        .transaction("rw", db.tables, async () => {
+          await clearOwner(db, owner);
+          throw Error("interrupted");
+        })
+        .catch((e) => e.message);
+      const rollback = await counts(owner);
+      await clearOwner(db, owner);
+      return {
+        before,
+        aborted,
+        rollback,
+        stale,
+        after: await counts(owner),
+        other: await counts("other"),
+        backup: restored.map((b) => [b.title, b.order]),
+        order: copies.map((b) => b.order),
+        otherOrder: (await list("other")).map((b) => b.order),
+      };
+    }, version);
+    assert.equal(result.stale, "stale");
+    assert.deepEqual(result.backup, [
+      ["readera", 1],
+      ["readerb", 0],
+    ]);
+    assert.deepEqual(result.order, version === 4 ? [1, 0] : []);
+    assert.deepEqual(result.otherOrder, [7, 7]);
+    assert.equal(result.aborted, "interrupted");
+    assert.ok(result.before.every((n) => n > 0));
+    assert.deepEqual(result.rollback, result.before);
+    assert.deepEqual(result.other, result.before);
+    assert.ok(result.after.every((n) => n === 0));
+    await page.close();
+  }
+  console.log("PASS v3/v4 shelf order, ZIP worker and atomic owner cleanup");
+} finally {
+  await browser.close();
+}

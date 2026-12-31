@@ -65,6 +65,7 @@ if (process.argv.includes("resume")) {
       "migration-cutover",
       "migration-books",
       "migration-import",
+      "migration-owner",
       "migration-scale",
       "migration-latency",
       "migration-recovery",

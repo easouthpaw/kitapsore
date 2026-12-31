@@ -15,6 +15,58 @@ export const db = new Dexie("KitapSore") as Dexie & {
 db.version(1).stores({ books: "[owner+id],owner" });
 db.version(2).stores({ backgrounds: "" });
 db.version(3).stores({ previous: "" });
+export const sections = [
+  "authors",
+  "works",
+  "editions",
+  "copies",
+  "media",
+] as const;
+
+export async function clearOwner(database: Dexie, owner: string) {
+  if (!owner) throw Error("missing owner");
+  await database.transaction("rw", database.tables, async () => {
+    const names = database.verno >= 4 ? ["books", ...sections] : ["books"];
+    for (const name of names)
+      await database.table(name).where("owner").equals(owner).delete();
+    await database.table("backgrounds").delete(owner);
+    await database.table("previous").delete(owner);
+    if (database.verno >= 4) await database.table("manifests").delete(owner);
+  });
+}
+
+export async function saveOrder(
+  database: Dexie,
+  owner: string,
+  arranged: Book[],
+  order: number[],
+) {
+  if (!owner || arranged.length !== order.length) throw Error("invalid order");
+  const tied = new Set(order).size !== order.length;
+  const changes = arranged.flatMap(({ id, order: expected }, i) => {
+    const next = tied ? i : order[i];
+    return expected === next
+      ? []
+      : [{ key: [owner, id], expected, next }];
+  });
+  if (!changes.length) return;
+  await database.transaction("rw", database.tables, async () => {
+    const names = ["books"];
+    if (database.verno >= 4 && (await database.table("manifests").get(owner)))
+      names.push("copies");
+    for (const name of names) {
+      const table = database.table<Pick<Book, "order">, string[]>(name);
+      // Legacy rows contain full images. Only load one at a time.
+      for (const { key, expected, next } of changes) {
+        const updated = await table.update(key, (row) => {
+          if ((row.order ?? 0) !== expected) throw Error("stale");
+          row.order = next;
+        });
+        if (!updated) throw Error("stale");
+      }
+    }
+  });
+}
 export const list = async (owner: string) =>
   (await db.books.where({ owner }).toArray()).map(storedBook);
 

@@ -14,6 +14,7 @@ import {
 import {
   schema,
   db,
+  saveOrder,
   html,
   snapshot,
   download,
@@ -739,14 +740,7 @@ export function Library({
       arr = [...rows];
     arr.splice(j, 0, ...arr.splice(i, 1));
     try {
-      await db.transaction("rw", db.books, async () => {
-        const tied = new Set(order).size !== order.length;
-        for (const [k, b] of arr.entries()) {
-          const next = tied ? k : order[k];
-          if (b.order !== next)
-            await db.books.update([owner, b.id], { order: next });
-        }
-      });
+      await saveOrder(db, owner, arr, order);
       await reload();
       requestAnimationFrame(() =>
         ref.current
