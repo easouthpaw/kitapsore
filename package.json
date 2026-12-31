@@ -1,0 +1,47 @@
+{
+  "name": "kitapsore",
+  "version": "0.8.0",
+  "description": "",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "build": "node scripts/check-assets.mjs && tsc && vite build && node scripts/check-assets.mjs dist",
+    "check": "tsc",
+    "emulator": "vite --mode emulator --host 127.0.0.1 --port 5174 --strictPort",
+    "preview": "vite preview",
+    "security": "node tests/security.mjs",
+    "browser": "node tests/browser.mjs",
+    "auth": "node tests/auth.mjs",
+    "local": "node scripts/stack.mjs",
+    "lint": "biome lint src server tests scripts vite.config.ts",
+    "test:integration": "node scripts/stack.mjs --test"
+  },
+  "keywords": [],
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/onest": "^6.0.2",
+    "@zxing/browser": "^0.2.1",
+    "dexie": "^4.4.7",
+    "fflate": "^0.8.4",
+    "firebase": "^13.5.1",
+    "lucide-react": "^1.97.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^7.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@playwright/test": "^1.66.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "firebase-tools": "16.0.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "private": true
+}
