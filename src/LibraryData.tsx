@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Download, Upload, Share2, X, Undo2, FileArchive } from "lucide-react";
 import {
-  backup,
+  download,
   list,
   restore,
   db,
@@ -10,7 +10,7 @@ import {
   differences,
   type Choice,
 } from "./store";
-import { readBackup } from "./readBackup";
+import { readBackup, createBackup } from "./backupJob";
 import { Dialog } from "./library";
 import type { T } from "./main";
 
@@ -201,7 +201,12 @@ export function LibraryData({
           disabled={busy}
           onClick={() =>
             perform(async () => {
-              backup(await list(owner));
+              const zip = await createBackup(owner);
+              download(
+                "KitapSore-" + new Date().toISOString().slice(0, 10) + ".zip",
+                zip,
+                "application/zip",
+              );
               setNotice(
                 t(
                   "ZIP жүктеулерін тексеріңіз.",

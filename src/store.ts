@@ -1,6 +1,4 @@
 import Dexie, { type Table } from "dexie";
-import { maxFile, maxManifest } from "./backupLimits";
-import { zipSync, strToU8 } from "fflate";
 import { schema, storedBook, type Book } from "./book";
 export { schema, type Book } from "./book";
 type Row = Book & { owner: string };
@@ -92,17 +90,6 @@ export function download(name: string, content: BlobPart, type: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
-export function backup(books: Book[]) {
-  const bytes = strToU8(JSON.stringify({ version: 1, books }));
-  if (bytes.length > maxManifest || books.length > 10000) throw Error("limit");
-  const zip = new Uint8Array(zipSync({ "library.json": bytes }));
-  if (zip.length > maxFile) throw Error("limit");
-  download(
-    "KitapSore-" + new Date().toISOString().slice(0, 10) + ".zip",
-    zip,
-    "application/zip",
-  );
-}
 export function progress(b: Book, page: number, status: Book["status"]) {
   const current =
     status === "read" && b.pages

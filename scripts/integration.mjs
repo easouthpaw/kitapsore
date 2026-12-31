@@ -70,6 +70,7 @@ if (process.argv.includes("resume")) {
       "browser",
       "layout",
       "import-shelf",
+      "backup-roundtrip",
       "auth",
       "offline",
     ]) {

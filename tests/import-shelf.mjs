@@ -17,22 +17,26 @@ try {
   await p.locator("header").getByText("Рус", { exact: true }).click();
   const box = p.locator(".library-data");
   await box.waitFor();
-  assert.equal(
+  assert.deepEqual(
     await p.evaluate(async () => {
-      const { readBackup } = await import("/src/readBackup.ts");
+      const { readBackup, createBackup } = await import("/src/backupJob.ts");
       const { librarySession, setLibraryOwner } =
         await import("/src/librarySession.ts");
       const { owner } = librarySession();
       const file = new File(["[]"], "legacy.json");
-      const pending = readBackup(owner, file, []);
+      const pending = [readBackup(owner, file, []), createBackup(owner)];
       setLibraryOwner("other-test-owner");
       setLibraryOwner(owner);
-      return pending.then(
-        () => "unexpected success",
-        (error) => error.name,
+      return Promise.all(
+        pending.map((job) =>
+          job.then(
+            () => "unexpected success",
+            (error) => error.name,
+          ),
+        ),
       );
     }),
-    "AbortError",
+    ["AbortError", "AbortError"],
   );
   assert.equal(await box.locator("input[type=file]").isVisible(), false);
   await box.screenshot({ path: "test-results/backup-actions.png" });
