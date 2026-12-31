@@ -21,7 +21,7 @@ jobs:
           java-version: 25
       - run: npm ci
       - run: npm run lint
-      - run: npm test
+      - run: npm test -- --reporter=default --reporter=junit --outputFile.junit=test-results/unit.xml
       - run: node tests/snapshots.mjs
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
@@ -30,7 +30,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-screenshots
-          path: test-results/*.png
+          name: test-results
+          path: |
+            test-results/*.png
+            test-results/unit.xml
           retention-days: 7
           if-no-files-found: ignore

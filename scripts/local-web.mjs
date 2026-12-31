@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+process.chdir(resolve(import.meta.dirname, ".."));
 import { createServer } from "vite";
 import { createInterface } from "node:readline";
 const server = await createServer({

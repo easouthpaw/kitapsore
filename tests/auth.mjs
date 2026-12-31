@@ -1,16 +1,24 @@
-const integration=process.env.KS_INTEGRATION==="1"
+const integration = process.env.KS_INTEGRATION === "1";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({ channel: process.env.CI ? "chromium" : "chrome" });
+const browser = await chromium.launch({
+  channel: process.env.CI ? "chromium" : "chrome",
+});
 try {
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   p.setDefaultTimeout(12000);
   p.on("pageerror", (e) => console.log(e.message));
-  await p.goto(integration?"http://127.0.0.1:5274/#profile":"http://127.0.0.1:5174/#profile");
+  await p.goto(
+    integration
+      ? "http://127.0.0.1:5274/#profile"
+      : "http://127.0.0.1:5174/#profile",
+  );
   await p.locator(".card").waitFor();
   await p.getByText("Рус", { exact: true }).first().click();
-  const email = "reader-" + Date.now() + "@example.com",
-    password = crypto.randomUUID();
+  const email = integration
+      ? process.env.KS_EMAIL
+      : "reader-" + Date.now() + "@example.com",
+    password = integration ? process.env.KS_PASSWORD : crypto.randomUUID();
   await p.getByText("Регистрация").click();
   const fill = async () => {
     await p.locator("[name=email]").fill(email);
@@ -26,14 +34,17 @@ try {
   let code;
   for (let i = 0; i < 20 && !code; i++) {
     const r = await fetch(
-      integration?"http://127.0.0.1:9299/emulator/v1/projects/demo-kitapsore-ci/oobCodes":"http://127.0.0.1:9099/emulator/v1/projects/demo-kitapsore/oobCodes",
+      integration
+        ? "http://127.0.0.1:9299/emulator/v1/projects/demo-kitapsore-ci/oobCodes"
+        : "http://127.0.0.1:9099/emulator/v1/projects/demo-kitapsore/oobCodes",
     );
     code = (await r.json()).oobCodes.find((o) => o.email === email);
     if (!code) await p.waitForTimeout(200);
   }
   assert.ok(code);
   const res = await fetch(
-    (integration?"http://127.0.0.1:9299":"http://127.0.0.1:9099")+"/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-not-a-real-key",
+    (integration ? "http://127.0.0.1:9299" : "http://127.0.0.1:9099") +
+      "/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-not-a-real-key",
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -42,19 +53,23 @@ try {
   );
   assert.ok(res.ok);
   await p.getByText("Я подтвердил почту").click();
-  await p.locator("input[name=name]").fill("Айболат");
+  await p.locator("input[name=name]").fill("Test Reader");
   await p.getByText("Сохранить", { exact: true }).click();
-  await p.locator(".identity h2").getByText("Айболат").waitFor();
+  await p.locator(".identity h2").getByText("Test Reader").waitFor();
   const id = await p.locator(".identity span").innerText();
   assert.match(id, /^#\d+$/);
   await p.reload();
-  await p.locator(".identity h2").getByText("Айболат").waitFor();
+  await p.locator(".identity h2").getByText("Test Reader").waitFor();
   await p.locator(".cta").click();
   await p.getByText("Добавить книгу").click();
   await p.getByLabel("Название").fill("Абай жолы");
   await p.getByText("Сохранить", { exact: true }).click();
   await p.locator(".book").waitFor();
-  await p.goto(integration?"http://127.0.0.1:5274/#profile":"http://127.0.0.1:5174/#profile");
+  await p.goto(
+    integration
+      ? "http://127.0.0.1:5274/#profile"
+      : "http://127.0.0.1:5174/#profile",
+  );
   await p
     .locator(".metrics b")
     .first()
@@ -84,7 +99,7 @@ try {
   assert.equal((await p.locator(".metrics b").first().innerText()).trim(), "0");
   await fill();
   await p.getByText("Войти", { exact: true }).click();
-  await p.locator(".identity h2").getByText("Айболат").waitFor();
+  await p.locator(".identity h2").getByText("Test Reader").waitFor();
 
   assert.equal(await p.locator(".identity span").innerText(), id);
   await p.locator(".card .bg-books").waitFor();

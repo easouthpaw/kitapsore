@@ -35,7 +35,7 @@ if (!java.stderr || Number(java.stderr.match(/version "(\d+)/)?.[1] || 0) < 25)
   );
 const ports = testing
   ? [9299, 8280, 9250, 4451, 4551, 5274, 4273]
-  : [9099, 8080, 4400, 4500, 5173];
+  : [9099, 8080, 4400, 4500, 9150, 5173];
 for (const port of ports) {
   const socket = createServer();
   try {
@@ -55,30 +55,50 @@ mkdirSync(".private", { recursive: true });
 const data = testing
   ? mkdtempSync(".private/test-state-")
   : ".private/emulator-state";
-if (
-  !testing &&
-  existsSync(data) &&
-  readdirSync(data).length &&
-  !existsSync(join(data, "firebase-export-metadata.json"))
-)
-  throw Error("Incomplete emulator snapshot. Keep a copy before retrying.");
+mkdirSync(data, { recursive: true });
+function complete(dir) {
+  return [
+    "firebase-export-metadata.json",
+    "auth_export/accounts.json",
+    "firestore_export/firestore_export.overall_export_metadata",
+  ].every((file) => existsSync(join(data, dir, file)));
+}
+function snapshots() {
+  // Firebase may leave a fully written export under its original name on Windows.
+  const timestamp = (name) => Number(name.match(/\d{13}/)[0]);
+  return readdirSync(data)
+    .filter((name) =>
+      /^(snapshot-\d{13}|firebase-export-\d{13}[A-Za-z0-9]{6})$/.test(name),
+    )
+    .sort((a, b) => timestamp(a) - timestamp(b));
+}
 const project = testing ? "demo-kitapsore-ci" : "demo-kitapsore";
 async function run(script, save) {
   const args = [
-    "node_modules/firebase-tools/lib/bin/firebase.js",
+    resolve("node_modules/firebase-tools/lib/bin/firebase.js"),
     "emulators:exec",
     "--only",
     "auth,firestore",
     "--project",
     project,
     "--config",
-    testing ? "firebase.test.json" : "firebase.json",
+    resolve(testing ? "firebase.test.json" : "firebase.json"),
   ];
-  if (existsSync(join(data, "firebase-export-metadata.json")))
-    args.push("--import", data);
-  if (save) args.push("--export-on-exit", data);
-  args.push(script);
-  const cli = spawn(process.execPath, args, { stdio: "inherit", env });
+  const previous = snapshots().at(-1);
+  if (previous) {
+    if (!complete(previous))
+      throw Error("Incomplete emulator snapshot. Keep a copy before retrying.");
+    args.push("--import", previous);
+  }
+  let output = "snapshot-" + Date.now();
+  if (save) args.push("--export-on-exit", output);
+  const before = new Set(readdirSync(data));
+  args.push("node ../../scripts/" + script);
+  const cli = spawn(process.execPath, args, {
+    stdio: "inherit",
+    env,
+    cwd: data,
+  });
   // The CLI receives console interrupts and needs time to export before exiting.
   const wait = () => {};
   process.on("SIGINT", wait);
@@ -86,10 +106,22 @@ async function run(script, save) {
   process.off("SIGINT", wait);
   if (code !== 0)
     throw Error("Emulator session failed. Check the preceding output.");
-  if (save && !existsSync(join(data, "firebase-export-metadata.json")))
-    throw Error("Emulator export missing");
+  if (save && !complete(output)) {
+    // Windows can hold the export directory open until Java exits.
+    const pending = readdirSync(data).filter(
+      (name) =>
+        name.startsWith("firebase-export-") &&
+        !before.has(name) &&
+        complete(name),
+    );
+    if (pending.length !== 1)
+      throw Error("Emulator export missing. Previous snapshot retained.");
+    output = pending[0];
+    console.log("Recovered complete emulator export after shutdown.");
+  }
+  if (save) console.log("Saved", join(data, output));
 }
 if (testing) {
-  await run("node scripts/integration.mjs", true);
-  await run("node scripts/integration.mjs resume", false);
-} else await run("node scripts/local-web.mjs", true);
+  await run("integration.mjs", true);
+  await run("integration.mjs resume", false);
+} else await run("local-web.mjs", true);
