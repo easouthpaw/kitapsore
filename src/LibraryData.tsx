@@ -8,9 +8,47 @@ import {
   db,
   undoImport,
   type Book,
+  differences,
+  type Choice,
 } from "./store";
 import { Dialog } from "./library";
 import type { T } from "./main";
+
+const names: Record<keyof Book, [string, string]> = {
+  id: ["ID", "ID"],
+  title: ["атауы", "название"],
+  author: ["автор", "автор"],
+  publisher: ["баспа", "издательство"],
+  series: ["серия", "серия"],
+  language: ["тіл", "язык"],
+  genre: ["жанр", "жанр"],
+  year: ["жыл", "год"],
+  isbn: ["ISBN", "ISBN"],
+  translator: ["аудармашы", "переводчик"],
+  summary: ["сипаттама", "описание"],
+  source: ["дереккөз", "источник"],
+  collection: ["жинақ", "коллекция"],
+  pages: ["беттер", "страницы"],
+  current: ["бет", "прогресс"],
+  status: ["күйі", "статус"],
+  cover: ["мұқаба", "обложка"],
+  spine: ["түп", "корешок"],
+  reflection: ["әсерлер", "впечатления"],
+  visible: ["көріну", "видимость"],
+  rating: ["баға", "оценка"],
+  quotes: ["дәйексөздер", "цитаты"],
+  events: ["тарих", "история чтения"],
+  cycle: ["оқылым", "цикл чтения"],
+  passport: ["паспорт", "паспорт"],
+  loan: ["қарыз", "выдача"],
+  due: ["мерзім", "срок возврата"],
+  returns: ["қайтару", "возвраты"],
+  added: ["қосылған күні", "дата добавления"],
+  order: ["реті", "порядок"],
+};
+function fieldName(key: keyof Book, t: T) {
+  return t(...names[key]);
+}
 
 export function LibraryData({
   owner,
@@ -34,8 +72,26 @@ export function LibraryData({
   const [source, setSource] = useState("");
   const [excluded, setExcluded] = useState(0);
   const [limit, setLimit] = useState(20);
-  const ids = new Set(books.map((b) => b.id));
-  const fresh = pending?.filter((b) => !ids.has(b.id)).length || 0;
+  const [snapshot, setSnapshot] = useState<Book[]>([]);
+  const [choices, setChoices] = useState(new Map<string, Choice>());
+  function closePreview() {
+    setPending(null);
+    setSnapshot([]);
+    setChoices(new Map());
+    setError("");
+  }
+  const local = new Map(snapshot.map((b) => [b.id, b]));
+  const conflicts = new Map<string, (keyof Book)[]>();
+  let fresh = 0;
+  for (const row of pending ?? []) {
+    const old = local.get(row.id);
+    if (!old) fresh++;
+    else {
+      const fields = differences(old, row);
+      if (fields.length) conflicts.set(row.id, fields);
+    }
+  }
+  const unresolved = [...conflicts.keys()].some((id) => !choices.has(id));
   const checkUndo = async () =>
     setPrevious(Boolean(await db.previous.where(":id").equals(owner).count()));
   useEffect(() => {
@@ -49,6 +105,17 @@ export function LibraryData({
       await fn();
     } catch (e) {
       const reason = e instanceof Error ? e.message : "";
+      if (reason === "stale") {
+        closePreview();
+        setError(
+          t(
+            "Сөре өзгерді. Файлды қайта таңдаңыз.",
+            "Полка изменилась. Импорт отменён. Откройте копию заново.",
+          ),
+        );
+        await reload();
+        return;
+      }
       setError(
         reason === "limit"
           ? t(
@@ -79,6 +146,8 @@ export function LibraryData({
       ? rows.filter((b) => !/^demo\d+$/.test(b.id))
       : rows;
     setSource(name);
+    setSnapshot(books);
+    setChoices(new Map());
     setExcluded(rows.length - included.length);
     setLimit(20);
     setPending(included);
@@ -89,20 +158,31 @@ export function LibraryData({
       replace &&
       !confirm(
         t(
-          "Қазіргі сөре толығымен ауыстырылады. Жалғастыру керек пе?",
-          "Заменить всю полку выбранными книгами? Предыдущая версия сохранится в этом браузере до следующей замены.",
+          "Сөрені көшірмедегі кітаптармен толық ауыстыру керек пе? Біріктіру үшін таңдалған нұсқалар ескерілмейді. Бұрынғы сөре келесі ауыстыруға дейін сақталады.",
+          "Заменить всю полку книгами из копии? Выбор версий для объединения не учитывается. Предыдущая полка сохранится до следующей замены.",
         ),
       )
     )
       return;
-    const count = await restore(owner, pending, replace);
-    setPending(null);
+    const { added: count, updated } = await restore(
+      owner,
+      pending,
+      snapshot,
+      choices,
+      replace,
+    );
+    closePreview();
     await reload();
     await checkUndo();
     setNotice(
-      count
-        ? t("Қосылған кітап саны: " + count, "Добавлено книг: " + count)
-        : t("Барлық кітап сөреде бар", "Все книги уже на полке"),
+      updated
+        ? t(
+            `Қосылды: ${count} · Жаңартылды: ${updated}`,
+            `Добавлено книг: ${count} · Обновлено: ${updated}`,
+          )
+        : count
+          ? t("Қосылған кітап саны: " + count, "Добавлено книг: " + count)
+          : t("Барлық кітап сөреде бар", "Все книги уже на полке"),
     );
   }
   const status = error ? <p role="alert">{error}</p> : null;
@@ -161,7 +241,11 @@ export function LibraryData({
             if (f)
               void perform(
                 async () =>
-                  preview(f.name, await readFile(f), !/\.zip$/i.test(f.name)),
+                  preview(
+                    f.name,
+                    await readFile(f, books),
+                    !/\.zip$/i.test(f.name),
+                  ),
                 true,
               );
           }}
@@ -248,18 +332,46 @@ export function LibraryData({
       {pending && (
         <Dialog
           close={() => {
-            if (!busy) {
-              setPending(null);
-              setError("");
-            }
+            if (!busy) closePreview();
           }}
         >
           <h2>{t("Кітаптарды импорттау", "Импорт книг")}</h2>
           <p>{source}</p>
-          <p>
-            {t("Жаңа кітаптар", "Новых книг")} · {fresh}　
-            {t("Сөреде бар", "Уже на полке")} · {pending.length - fresh}
+          <p className="import-counts">
+            <span>
+              {t("Жаңа кітаптар", "Новых книг")} · {fresh}
+            </span>
+            <span>
+              {t("Бірдей", "Совпадают")} ·{" "}
+              {pending.length - fresh - conflicts.size}
+            </span>
+            <span>
+              {t("Айырмашылықтар", "Различаются")} · {conflicts.size}
+            </span>
           </p>
+          {conflicts.size > 0 && (
+            <>
+              <p>
+                {t(
+                  "Әр кітаптың бір нұсқасын таңдаңыз. Жазбалар мен көріну параметрлері де ауыстырылады.",
+                  "Выберите версию каждой книги. Она заменит запись целиком, включая заметки и настройки видимости.",
+                )}
+              </p>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  setChoices(
+                    new Map([...conflicts.keys()].map((id) => [id, "keep"])),
+                  )
+                }
+              >
+                {t(
+                  "Барлық жергілікті нұсқаларды сақтау",
+                  "Оставить все местные версии",
+                )}
+              </button>
+            </>
+          )}
           {excluded > 0 && (
             <p>
               {t(
@@ -280,8 +392,61 @@ export function LibraryData({
                   <small>
                     {[b.author, b.publisher].filter(Boolean).join(" · ")}
                   </small>
+                  {conflicts.has(b.id) && (
+                    <>
+                      <small>
+                        {t("Сөреде", "На полке")} · {local.get(b.id)?.title}
+                      </small>
+                      <small>
+                        {t("Өзгерістер", "Отличия")} ·{" "}
+                        {conflicts
+                          .get(b.id)
+                          ?.map((key) => fieldName(key, t))
+                          .join(", ")}
+                      </small>
+                      {conflicts.get(b.id)?.includes("reflection") && (
+                        <details>
+                          <summary>
+                            {t("Әсерлерді салыстыру", "Сравнить впечатления")}
+                          </summary>
+                          <p>
+                            {t("Сөреде", "На полке")} ·{" "}
+                            {local.get(b.id)?.reflection || "—"}
+                          </p>
+                          <p>
+                            {t("Көшірмеде", "В копии")} · {b.reflection || "—"}
+                          </p>
+                        </details>
+                      )}
+                      <select
+                        disabled={busy}
+                        aria-label={t("Нұсқа", "Версия") + " · " + b.title}
+                        value={choices.get(b.id) ?? ""}
+                        onChange={(e) =>
+                          setChoices(
+                            new Map(choices).set(
+                              b.id,
+                              e.target.value as Choice,
+                            ),
+                          )
+                        }
+                      >
+                        <option value="" disabled>
+                          {t("Нұсқаны таңдаңыз", "Выберите версию")}
+                        </option>
+                        <option value="keep">
+                          {t("Сөредегіні сақтау", "Оставить с полки")}
+                        </option>
+                        <option value="incoming">
+                          {t("Көшірмеден алу", "Взять из копии")}
+                        </option>
+                      </select>
+                    </>
+                  )}
                 </div>
-                {ids.has(b.id) && <small>{t("Сөреде бар", "Уже есть")}</small>}
+                {local.has(b.id) && !conflicts.has(b.id) && (
+                  <small>{t("Сөреде бар", "Уже есть")}</small>
+                )}
                 <button
                   disabled={busy}
                   aria-label={t("Алып тастау ", "Исключить ") + b.title}
@@ -300,27 +465,23 @@ export function LibraryData({
             )}
           </div>
           {status}
-          <p>
-            {t(
-              "Қазіргі кітаптар мен жазбалар өзгермейді.",
-              "При объединении существующие книги и записи сохранятся.",
-            )}
-          </p>
+          {!conflicts.size && (
+            <p>
+              {t(
+                "Қазіргі кітаптар мен жазбалар өзгермейді.",
+                "При объединении существующие книги и записи сохранятся.",
+              )}
+            </p>
+          )}
           <div className="actions">
             <button
               className="primary"
-              disabled={busy || !pending.length}
+              disabled={busy || !pending.length || unresolved}
               onClick={() => perform(() => apply(false))}
             >
               {t("Біріктіру", "Объединить")}
             </button>
-            <button
-              disabled={busy}
-              onClick={() => {
-                setPending(null);
-                setError("");
-              }}
-            >
+            <button disabled={busy} onClick={closePreview}>
               {t("Бас тарту", "Отмена")}
             </button>
           </div>

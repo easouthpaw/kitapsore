@@ -74,21 +74,59 @@ db.version(1).stores({ books: "[owner+id],owner" });
 db.version(2).stores({ backgrounds: "" });
 db.version(3).stores({ previous: "" });
 export const list = async (owner: string) =>
-  (await db.books.where({ owner }).toArray()).map((b) => schema.parse(b));
-export async function restore(owner: string, books: Book[], replace = false) {
+  (await db.books.where({ owner }).toArray()).map((b) =>
+    schema.parse({ ...b, added: b.added ?? 0, order: b.order ?? 0 }),
+  );
+
+// Both inputs have passed schema.parse, including the nested arrays.
+export function differences(a: Book, b: Book) {
+  return (Object.keys(schema.shape) as (keyof Book)[]).filter((key) =>
+    Array.isArray(a[key])
+      ? JSON.stringify(a[key]) !== JSON.stringify(b[key])
+      : a[key] !== b[key],
+  );
+}
+export type Choice = "keep" | "incoming";
+export async function restore(
+  owner: string,
+  books: Book[],
+  expected: Book[],
+  choices: Map<string, Choice>,
+  replace = false,
+) {
   if (!books.length) throw Error("empty");
+  if (new Set(books.map((b) => b.id)).size !== books.length)
+    throw Error("duplicates");
   return db.transaction("rw", db.books, db.previous, async () => {
     const current = await list(owner);
-    if (replace) {
-      if (current.length) await db.previous.put(current, owner);
-      await db.books.where({ owner }).delete();
+    const byId = new Map(current.map((b) => [b.id, b]));
+    if (
+      current.length !== expected.length ||
+      expected.some((b) => {
+        const row = byId.get(b.id);
+        return !row || differences(row, b).length;
+      })
+    )
+      throw Error("stale");
+    const writes: Row[] = [];
+    let updated = 0;
+    for (const book of books) {
+      const row = schema.parse(book);
+      const local = byId.get(row.id);
+      if (!replace && local) {
+        if (!differences(local, row).length) continue;
+        const choice = choices.get(row.id);
+        if (choice === "keep") continue;
+        if (choice !== "incoming") throw Error("conflict");
+        updated++;
+      }
+      writes.push({ ...row, owner });
     }
-    const ids = new Set(replace ? [] : current.map((b) => b.id));
-    const additions = books
-      .filter((b) => !ids.has(b.id))
-      .map((b) => ({ ...schema.parse(b), owner }));
-    await db.books.bulkAdd(additions);
-    return additions.length;
+    if ((replace || updated) && current.length)
+      await db.previous.put(current, owner);
+    if (replace) await db.books.where({ owner }).delete();
+    await db.books.bulkPut(writes);
+    return { added: writes.length - updated, updated };
   });
 }
 export async function undoImport(owner: string) {
@@ -120,7 +158,7 @@ export function backup(books: Book[]) {
     "application/zip",
   );
 }
-export async function readFile(f: File) {
+export async function readFile(f: File, existing: Book[] = []) {
   if (f.size > maxFile) throw Error("limit");
   const raw = new Uint8Array(await f.arrayBuffer());
   const zip = /\.zip$/i.test(f.name);
@@ -141,8 +179,11 @@ export async function readFile(f: File) {
   } else {
     const legacy = JSON.parse(new TextDecoder().decode(raw));
     if (!Array.isArray(legacy) || legacy.length > 10000) throw Error("format");
+    const local = new Map(existing.map((b) => [b.id, b]));
     input = legacy.map((x) => ({
       ...x,
+      added: x.added === undefined ? local.get(x.id)?.added : x.added,
+      order: x.order === undefined ? local.get(x.id)?.order : x.order,
       summary: x.summary || x.annotation || "",
       year: String(x.year || ""),
       visible: false,

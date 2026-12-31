@@ -898,6 +898,11 @@ article > h1 {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.import-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
 .incoming-list {
   max-height: 42vh;
   overflow: auto;
@@ -909,6 +914,17 @@ article > h1 {
 }
 .incoming-list .row > div {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.incoming-list select {
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  background: inherit;
 }
 .library-data [role="alert"],
 .inside [role="alert"] {
