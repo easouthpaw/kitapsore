@@ -39,6 +39,47 @@ export function assertCurrent(current: Book[], expected: readonly Book[]) {
     throw Error("stale");
   return byId;
 }
+export type ImportRequest = {
+  books: Book[];
+  expected: Book[];
+  choices: Map<string, Choice>;
+  replace: boolean;
+};
+
+export function planImport(
+  owner: string,
+  current: Book[],
+  { books, expected, choices, replace }: ImportRequest,
+) {
+  if (!books.length) throw Error("empty");
+  if (new Set(books.map((b) => b.id)).size !== books.length)
+    throw Error("duplicates");
+  const byId = assertCurrent(current, expected);
+  const writes: Row[] = [];
+  let updated = 0;
+  for (const book of books) {
+    const row = schema.parse(book);
+    const local = byId.get(row.id);
+    if (!replace && local) {
+      if (!differences(local, row).length) continue;
+      const choice = choices.get(row.id);
+      if (choice === "keep") continue;
+      if (choice !== "incoming") throw Error("conflict");
+      updated++;
+    }
+    writes.push({ ...row, owner });
+  }
+  return {
+    writes,
+    async apply(target: Dexie) {
+      if ((replace || updated) && current.length)
+        await target.table("previous").put(current, owner);
+      if (replace) await target.table("books").where({ owner }).delete();
+      await target.table("books").bulkPut(writes);
+      return { added: writes.length - updated, updated };
+    },
+  };
+}
 export async function restore(
   owner: string,
   books: Book[],
@@ -46,41 +87,33 @@ export async function restore(
   choices: Map<string, Choice>,
   replace = false,
 ) {
-  if (!books.length) throw Error("empty");
-  if (new Set(books.map((b) => b.id)).size !== books.length)
-    throw Error("duplicates");
   return db.transaction("rw", db.books, db.previous, async () => {
-    const current = await list(owner);
-    const byId = assertCurrent(current, expected);
-    const writes: Row[] = [];
-    let updated = 0;
-    for (const book of books) {
-      const row = schema.parse(book);
-      const local = byId.get(row.id);
-      if (!replace && local) {
-        if (!differences(local, row).length) continue;
-        const choice = choices.get(row.id);
-        if (choice === "keep") continue;
-        if (choice !== "incoming") throw Error("conflict");
-        updated++;
-      }
-      writes.push({ ...row, owner });
-    }
-    if ((replace || updated) && current.length)
-      await db.previous.put(current, owner);
-    if (replace) await db.books.where({ owner }).delete();
-    await db.books.bulkPut(writes);
-    return { added: writes.length - updated, updated };
+    const plan = planImport(owner, await list(owner), {
+      books,
+      expected,
+      choices,
+      replace,
+    });
+    return plan.apply(db);
   });
 }
+export async function applyUndo(
+  target: Dexie,
+  owner: string,
+  expected?: Book[],
+) {
+  const previous = target.table<Book[]>("previous");
+  const books = target.table<Row>("books");
+  const old = await previous.get(owner);
+  if (!old?.length) throw Error("no backup");
+  const rows = old.map(storedBook);
+  if (expected) assertCurrent(rows, expected);
+  await books.where({ owner }).delete();
+  await books.bulkAdd(rows.map((b) => ({ ...b, owner })));
+  await previous.delete(owner);
+}
 export async function undoImport(owner: string) {
-  await db.transaction("rw", db.books, db.previous, async () => {
-    const old = await db.previous.get(owner);
-    if (!old?.length) throw Error("no backup");
-    await db.books.where({ owner }).delete();
-    await db.books.bulkAdd(old.map((b) => ({ ...schema.parse(b), owner })));
-    await db.previous.delete(owner);
-  });
+  await db.transaction("rw", db.books, db.previous, () => applyUndo(db, owner));
 }
 export function download(name: string, content: BlobPart, type: string) {
   const a = document.createElement("a");

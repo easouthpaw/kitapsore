@@ -2,9 +2,15 @@ import Dexie from "dexie";
 import { schema, storedBook, type Book } from "./book";
 import { verifyLibrary } from "./migration";
 import { prepareSnapshotPatch } from "./migrationPatch";
-import type { PreviewLibrary } from "./migrationJob";
+import { runMigration, type PreviewLibrary } from "./migrationJob";
 import { getSnapshot, putSnapshot, snapshotStores } from "./migrationStore";
-import { assertCurrent, differences } from "./store";
+import {
+  applyUndo,
+  assertCurrent,
+  differences,
+  planImport,
+  type ImportRequest,
+} from "./store";
 
 // Rehearse on a disposable copy only. Legacy clients still write books.
 export function rehearsalDatabase(version: 3 | 4) {
@@ -96,7 +102,7 @@ export async function prepareCutover(
   }
 }
 
-async function readState(owner: string) {
+async function readState(owner: string, includePrevious = false) {
   const db = rehearsalDatabase(4);
   try {
     return await db.transaction("r", db.tables, async () => {
@@ -104,6 +110,9 @@ async function readState(owner: string) {
       const active = await db.table("manifests").get(owner);
       return {
         source,
+        previous: includePrevious
+          ? await db.table<Book[]>("previous").get(owner)
+          : undefined,
         snapshot: active ? await getSnapshot(db, owner) : null,
       };
     });
@@ -127,6 +136,50 @@ export async function readCutover(owner: string) {
 }
 
 type OwnedBook = Book & { owner: string };
+
+// Bulk changes rebuild the whole snapshot before opening the write transaction.
+export async function prepareCutoverImport(
+  owner: string,
+  request: ImportRequest | "undo",
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  if (!owner) throw Error("wrong owner");
+  const { source, snapshot, previous } = await readState(
+    owner,
+    request === "undo",
+  );
+  if (!snapshot) throw Error("inactive");
+  const current = source.map(storedBook);
+  let rows: OwnedBook[];
+  let apply: (target: Dexie) => Promise<unknown>;
+  if (request === "undo") {
+    if (!previous?.length) throw Error("no backup");
+    const saved = previous.map(storedBook);
+    rows = saved.map((book) => ({ ...book, owner }));
+    apply = (target) => applyUndo(target, owner, saved);
+  } else {
+    const plan = planImport(owner, current, request);
+    const merged = new Map<string, OwnedBook>();
+    if (!request.replace) for (const row of source) merged.set(row.id, row);
+    for (const row of plan.writes) merged.set(row.id, row);
+    rows = [...merged.values()];
+    apply = plan.apply;
+  }
+  await verifyLibrary(source, snapshot);
+  const next = await runMigration({ owner, rows }, signal);
+  return async () => {
+    signal.throwIfAborted();
+    await atomicWrite(async (target) => {
+      if (!(await target.table("manifests").get(owner)))
+        throw Error("inactive");
+      assertCurrent(await sourceRows(target, owner), current);
+      signal.throwIfAborted();
+      await apply(target);
+      await putSnapshot(target, next, signal);
+    });
+  };
+}
 
 // Rebuild derived IDs and references when an edition loses its first copy.
 export async function prepareBookChange(
