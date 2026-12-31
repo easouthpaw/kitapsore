@@ -147,3 +147,13 @@ test.each(failures)(
     await expect(verifyLibrary(rows, library)).rejects.toThrow(message);
   },
 );
+
+test("image validation detects a single changed byte with matching size and type", async () => {
+  const [row] = await fixture();
+  const library = splitLibrary(owner, [row]);
+  const item = library.media[0];
+  const bytes = new Uint8Array(await item.blob.arrayBuffer());
+  bytes[bytes.length - 1] ^= 1;
+  item.blob = new Blob([bytes], { type: item.blob.type });
+  await expect(verifyLibrary([row], library)).rejects.toThrow("changed image");
+});

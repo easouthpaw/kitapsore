@@ -39,11 +39,9 @@ export type Library = {
 function decode(url: string) {
   const comma = url.indexOf(",");
   const type = url.slice(5, url.indexOf(";"));
-  const bytes = Uint8Array.from(atob(url.slice(comma + 1)), (c) =>
-    c.charCodeAt(0),
-  );
-  if (!bytes.length) throw Error("empty image");
-  return { bytes, type };
+  const binary = atob(url.slice(comma + 1));
+  if (!binary.length) throw Error("empty image");
+  return { binary, type };
 }
 
 // One owner per run. Derived IDs use the first source ID in stable key order.
@@ -114,7 +112,9 @@ export function splitLibrary(owner: string, books: readonly Source[]): Library {
     for (const kind of ["cover", "spine"] as const) {
       const url = kind === "cover" ? cover : spine;
       if (!url) continue;
-      const { bytes, type } = decode(url);
+      const { binary, type } = decode(url);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
       media.push({
         owner,
         id: id + ":" + kind,
@@ -187,14 +187,14 @@ export async function verifyLibrary(
         const item = media.get(id);
         if (!item || item.copyId !== book.id || item.kind !== field)
           throw Error("missing media");
-        const { bytes, type } = decode(url);
-        const actual = new Uint8Array(await item.blob.arrayBuffer());
-        if (
-          item.blob.type !== type ||
-          bytes.length !== actual.length ||
-          bytes.some((byte, i) => byte !== actual[i])
-        )
+        const { binary, type } = decode(url);
+        if (item.blob.type !== type || binary.length !== item.blob.size)
           throw Error("changed image");
+        // Compare the decoded string directly to avoid another full-size buffer.
+        const actual = new Uint8Array(await item.blob.arrayBuffer());
+        for (let i = 0; i < binary.length; i++) {
+          if (binary.charCodeAt(i) !== actual[i]) throw Error("changed image");
+        }
         media.delete(id);
       } else if (
         JSON.stringify(restored[field]) !== JSON.stringify(book[field])

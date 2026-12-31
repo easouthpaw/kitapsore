@@ -127,10 +127,14 @@ try {
     id,
   );
   await p.getByText("Выйти").click();
+  // The emulator registers handlers after a blocking, optional CDN script.
+  const styles = /^https:\/\/(?:unpkg\.com\/material-components-web@10\/|fonts\.googleapis\.com\/)/;
+  await p.context().route(styles, (route) => route.abort());
   const popup = p.waitForEvent("popup");
   await p.getByText("Войти через Google").click();
   const win = await popup;
-  // The emulator form is usable while external assets are still loading.
+  await win.waitForLoadState("domcontentloaded");
+  await p.context().unroute(styles);
   await win.getByText("Add new account", { exact: false }).click();
   await win
     .locator("input")
