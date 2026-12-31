@@ -18,3 +18,5 @@ playwright-report/
 !public/footer.webp
 !public/books.webp
 firebase-export-*/
+
+!tests/fixtures/library-v1.zip
