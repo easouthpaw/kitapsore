@@ -127,7 +127,7 @@ try {
   await p.locator(".cta").click();
   await p.locator(".book").last().waitFor();
   assert.equal(await p.locator(".book").count(), 12);
-  await p.locator("button[aria-label=View]").click();
+  await p.getByRole("button", { name: "Показать обложки" }).click();
   await p.locator(".grid .cover").first().waitFor();
   await p
     .locator(".grid .cover")

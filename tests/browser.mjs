@@ -59,7 +59,7 @@ try {
   assert.match(await p.locator(".metrics").innerText(), /1/);
   await p.goto(base + "#settings");
   const download = p.waitForEvent("download");
-  await p.getByText("ZIP", { exact: true }).click();
+  await p.getByRole("button",{name:/Скачать резервную копию/}).click();
   const file = await download;
   await file.saveAs("test-results/books.zip");
   await p.locator("input[type=file]").setInputFiles("test-results/books.zip");

@@ -67,21 +67,37 @@ export type Background = {
 };
 export const db = new Dexie("KitapSore") as Dexie & {
   books: Table<Row, [string, string]>;
+  previous: Table<Book[], string>;
   backgrounds: Table<Background, string>;
 };
 db.version(1).stores({ books: "[owner+id],owner" });
 db.version(2).stores({ backgrounds: "" });
+db.version(3).stores({ previous: "" });
 export const list = async (owner: string) =>
   (await db.books.where({ owner }).toArray()).map((b) => schema.parse(b));
 export async function restore(owner: string, books: Book[], replace = false) {
-  await db.transaction("rw", db.books, async () => {
-    if (replace) await db.books.where({ owner }).delete();
-    const ids = new Set((await list(owner)).map((b) => b.id));
-    await db.books.bulkAdd(
-      books
-        .filter((b) => !ids.has(b.id))
-        .map((b) => ({ ...schema.parse(b), owner })),
-    );
+  if (!books.length) throw Error("empty");
+  return db.transaction("rw", db.books, db.previous, async () => {
+    const current = await list(owner);
+    if (replace) {
+      if (current.length) await db.previous.put(current, owner);
+      await db.books.where({ owner }).delete();
+    }
+    const ids = new Set(replace ? [] : current.map((b) => b.id));
+    const additions = books
+      .filter((b) => !ids.has(b.id))
+      .map((b) => ({ ...schema.parse(b), owner }));
+    await db.books.bulkAdd(additions);
+    return additions.length;
+  });
+}
+export async function undoImport(owner: string) {
+  await db.transaction("rw", db.books, db.previous, async () => {
+    const old = await db.previous.get(owner);
+    if (!old?.length) throw Error("no backup");
+    await db.books.where({ owner }).delete();
+    await db.books.bulkAdd(old.map((b) => ({ ...schema.parse(b), owner })));
+    await db.previous.delete(owner);
   });
 }
 export function download(name: string, content: BlobPart, type: string) {
@@ -91,53 +107,56 @@ export function download(name: string, content: BlobPart, type: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
+const maxFile = 100_000_000,
+  maxManifest = 200_000_000;
 export function backup(books: Book[]) {
+  const bytes = strToU8(JSON.stringify({ version: 1, books }));
+  if (bytes.length > maxManifest || books.length > 10000) throw Error("limit");
+  const zip = new Uint8Array(zipSync({ "library.json": bytes }));
+  if (zip.length > maxFile) throw Error("limit");
   download(
-    "kitapsore-" + Date.now() + ".zip",
-    new Uint8Array(
-      zipSync({
-        "library.json": strToU8(JSON.stringify({ version: 1, books })),
-      }),
-    ),
+    "KitapSore-" + new Date().toISOString().slice(0, 10) + ".zip",
+    zip,
     "application/zip",
   );
 }
 export async function readFile(f: File) {
-  if (f.size > 100e6) throw Error();
-  let raw = await f.arrayBuffer();
-  if (f.name.endsWith(".zip")) {
+  if (f.size > maxFile) throw Error("limit");
+  const raw = new Uint8Array(await f.arrayBuffer());
+  const zip = /\.zip$/i.test(f.name);
+  let input: unknown;
+  if (zip) {
     let files = 0;
-    const data = unzipSync(new Uint8Array(raw), {
-      filter: (x) => {
-        if (
-          ++files !== 1 ||
-          x.name !== "library.json" ||
-          x.originalSize > 200e6
-        )
-          throw Error();
+    const data = unzipSync(raw, {
+      filter: (entry) => {
+        if (++files !== 1 || entry.name !== "library.json")
+          throw Error("format");
+        if (entry.originalSize > maxManifest) throw Error("limit");
         return true;
       },
     });
     const obj = JSON.parse(strFromU8(data["library.json"]));
-    if (obj.version !== 1) throw Error();
-    const books = z.array(schema).max(10000).parse(obj.books);
-    if (new Set(books.map((b) => b.id)).size !== books.length) throw Error();
-    return books;
+    if (obj.version !== 1) throw Error("version");
+    input = obj.books;
+  } else {
+    const legacy = JSON.parse(new TextDecoder().decode(raw));
+    if (!Array.isArray(legacy) || legacy.length > 10000) throw Error("format");
+    input = legacy.map((x) => ({
+      ...x,
+      summary: x.summary || x.annotation || "",
+      year: String(x.year || ""),
+      visible: false,
+      quotes: [],
+      cover: x.cover || undefined,
+      spine: x.spine || undefined,
+    }));
   }
-  return z
-    .array(schema)
-    .max(10000)
-    .parse(
-      JSON.parse(new TextDecoder().decode(raw)).map((x: any) => ({
-        ...x,
-        summary: x.summary || x.annotation || "",
-        year: String(x.year || ""),
-        visible: false,
-        quotes: [],
-        cover: x.cover || undefined,
-        spine: x.spine || undefined,
-      })),
-    );
+  const books = z.array(schema).max(10000).parse(input);
+  if (new Set(books.map((b) => b.id)).size !== books.length)
+    throw Error("duplicates");
+  if (books.some((b) => b.pages && b.current > b.pages))
+    throw Error("progress");
+  return books;
 }
 export function progress(b: Book, page: number, status: Book["status"]) {
   const current =

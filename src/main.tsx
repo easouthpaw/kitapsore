@@ -15,13 +15,12 @@ import {
   CloudOff,
   Globe,
   X,
-  Share2,
-  Download,
   ShieldCheck,
 } from "lucide-react";
-import { db, backup, list, restore, readFile, type Book } from "./store";
+import { db, list, type Book } from "./store";
 import type { Session, Profile } from "./cloud";
-import { Library, Share, Dialog } from "./library";
+import { LibraryData } from "./LibraryData";
+import { Library, Share } from "./library";
 import "@fontsource-variable/onest";
 import { Layout } from "./Layout";
 import { useBackground } from "./Background";
@@ -85,8 +84,7 @@ function App() {
     [books, B] = useState<Book[]>([]),
     [mode, A] = useState("login"),
     [busy, W] = useState(false),
-    [msg, N] = useState(""),
-    [incoming, I] = useState<Book[] | null>(null);
+    [msg, N] = useState("");
   const t: T = (a, b) => (lang === "kk" ? a : b);
   const profile = session?.profile,
     owner = profile ? session!.uid : "guest",
@@ -103,7 +101,6 @@ function App() {
     const change = () => {
       setPath(route());
       H(false);
-      I(null);
       N("");
       if (!location.hash.includes("/")) window.scrollTo(0, 0);
     };
@@ -125,7 +122,6 @@ function App() {
               revision.current++;
               B([]);
               H(false);
-              I(null);
               S(s);
               R(true);
               E("");
@@ -346,49 +342,11 @@ function App() {
     "Книги хранятся только в этом браузере. Перед очисткой данных сделайте резервную копию.",
   );
   const dataBox = (
-    <section>
-      <h2>{t("Деректер", "Данные")}</h2>
-      <p>{local}</p>
-      <div className="actions">
-        <button className="outline" onClick={() => backup(books)}>
-          <Download />
-          ZIP
-        </button>
-        <label className="outline file">
-          {t("Қалпына келтіру", "Импорт ZIP / JSON")}
-          <input
-            type="file"
-            accept=".zip,.json"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f)
-                run(async () =>
-                  I(
-                    (await readFile(f)).filter(
-                      (b) =>
-                        !f.name.endsWith(".json") || !/^demo\d+$/.test(b.id),
-                    ),
-                  ),
-                );
-              e.target.value = "";
-            }}
-          />
-        </label>
-        <button className="outline" onClick={() => H(true)}>
-          <Share2 />
-          {t("Бөлісу", "Поделиться")}
-        </button>
-      </div>
-      <a className="sample-link" href="/KitapSore-sample.zip" download>
-        <Download />
-        {t("Импорт үлгісі · 12 кітап", "Пример импорта · 12 книг")}
-      </a>
-      {profile && (
-        <button onClick={() => run(async () => I(await list("guest")))}>
-          {t("Қонақ сөресін көшіру", "Скопировать гостевую полку")}
-        </button>
-      )}
-    </section>
+    <LibraryData
+      key={owner}
+      {...{ owner, books, t, reload }}
+      share={() => H(true)}
+    />
   );
   const { preview, picker } = useBackground(owner, t);
   const card = (
@@ -594,6 +552,7 @@ function App() {
                                 await (await api()).remove();
                                 await db.books.where({ owner }).delete();
                                 await db.backgrounds.delete(owner);
+                                await db.previous.delete(owner);
                               }
                             })
                           }
@@ -612,63 +571,13 @@ function App() {
           </main>
         ) : (
           <Library
-            key={owner}
+            key={owner + ":" + page}
             {...{ books, owner, reload, t, path }}
             onShare={() => H(true)}
           />
         )}
       </Layout>
       {share && <Share books={own} t={t} close={() => H(false)} />}
-      {incoming && (
-        <Dialog close={() => I(null)}>
-          <h2>
-            {t("Импорт", "Импорт")} · {incoming.length}
-          </h2>
-          <p>
-            {t(
-              "Бірдей ID өткізіледі. Ескі JSON демо кітаптары алынып тасталды.",
-              "При объединении одинаковые ID пропускаются. Демо из старого JSON исключено.",
-            )}
-          </p>
-          {incoming.map((b, i) => (
-            <div className="row" key={i}>
-              {b.title}
-              <button onClick={() => I(incoming.filter((_, j) => i !== j))}>
-                <X />
-              </button>
-            </div>
-          ))}
-          {[false, true].map((replace) => (
-            <button
-              disabled={!incoming.length || busy}
-              key={String(replace)}
-              onClick={() =>
-                run(async () => {
-                  if (replace) {
-                    if (
-                      !confirm(
-                        t(
-                          "Барлығын ауыстыру керек пе?",
-                          "Заменить всю библиотеку?",
-                        ),
-                      )
-                    )
-                      return;
-                    backup(books);
-                  }
-                  await restore(owner, incoming, replace);
-                  I(null);
-                  await reload();
-                })
-              }
-            >
-              {replace
-                ? t("Ауыстыру", "Заменить")
-                : t("Біріктіру", "Объединить")}
-            </button>
-          ))}
-        </Dialog>
-      )}
     </>
   );
 }

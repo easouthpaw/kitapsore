@@ -11,6 +11,7 @@ import {
   Search,
   ScanLine,
   Camera,
+  GripVertical,
 } from "lucide-react";
 import {
   schema,
@@ -592,7 +593,7 @@ function Details({
 }
 function Cover({ b }: { b: Book }) {
   return b.cover ? (
-    <img className="cover" src={b.cover} alt={b.title} />
+    <img draggable={false} className="cover" src={b.cover} alt={b.title} />
   ) : (
     <span className="cover blank">
       <BookOpen />
@@ -671,6 +672,10 @@ export function Library({
     [spines, V] = useState(localStorage["ms-view"] !== "covers"),
     [single, Y] = useState(localStorage.single === "1"),
     [err, E] = useState("");
+  const [selected, selectBook] = useState<string | null>(null);
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const [moving, setMoving] = useState(false);
+  const [openBook, setOpenBook] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [width, Width] = useState(0);
   useEffect(() => {
@@ -690,6 +695,10 @@ export function Library({
   const route = (id?: string) => {
     location.hash = page + (id ? "/" + id : "");
   };
+  const hasShelf = page === "library" || page === "wish";
+  const normalize = (v: string) =>
+    v.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  const query = normalize(q);
   const rows = books
     .filter(
       (b) =>
@@ -704,17 +713,16 @@ export function Library({
             b.series,
             ...b.collection.split(",").map((x) => x.trim()),
           ].includes(filter)) &&
-        [
-          b.title,
-          b.author,
-          b.isbn,
-          b.publisher,
-          b.series,
-          ...b.quotes.map((q) => q.body),
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(q.trim().toLowerCase()),
+        normalize(
+          [
+            b.title,
+            b.author,
+            b.isbn,
+            b.publisher,
+            b.series,
+            ...b.quotes.map((q) => q.body),
+          ].join(" "),
+        ).includes(query),
     )
     .sort((a, b) =>
       sort === "title"
@@ -728,19 +736,54 @@ export function Library({
               : a.order - b.order,
     );
   const move = async (i: number, j: number) => {
-    if (j < 0 || j >= rows.length) return;
+    if (i < 0 || i === j || j < 0 || j >= rows.length) return;
     const order = rows.map((b) => b.order),
       arr = [...rows];
     arr.splice(j, 0, ...arr.splice(i, 1));
-    await db.books.bulkPut(
-      arr.map((b, i) => ({ ...b, owner, order: order[i] })),
-    );
-    await reload();
+    try {
+      await db.transaction("rw", db.books, async () => {
+        const tied = new Set(order).size !== order.length;
+        for (const [k, b] of arr.entries()) {
+          const next = tied ? k : order[k];
+          if (b.order !== next)
+            await db.books.update([owner, b.id], { order: next });
+        }
+      });
+      await reload();
+      requestAnimationFrame(() =>
+        ref.current
+          ?.querySelectorAll<HTMLButtonElement>(".book")
+          [j]?.focus({ preventScroll: true }),
+      );
+    } catch {
+      E(t("Рет сақталмады", "Не удалось сохранить порядок"));
+    }
   };
+  function reveal(button: HTMLButtonElement, b: Book) {
+    if (!spines || moving) return;
+    setOpenBook(b.id);
+    if (single)
+      requestAnimationFrame(() => {
+        if (
+          button.matches(":focus-visible,:hover") &&
+          matchMedia("(prefers-reduced-motion: reduce)").matches
+        )
+          button.scrollIntoView({ block: "nearest", inline: "nearest" });
+      });
+  }
+
+  const height = (b: Book) => 192 + (b.title.length % 6) * 8;
+  const spineWidth = (b: Book) =>
+    Math.round(
+      b.spine && ratios[b.id]
+        ? Math.min(82, Math.max(18, height(b) * ratios[b.id]))
+        : Math.min(61, 26 + b.pages / 17),
+    );
+
   let used = 0;
   const lines: { b: Book; i: number }[][] = [[]];
   rows.forEach((b, i) => {
-    const size = Math.min(64, 26 + b.pages / 15) + 3;
+    const size = spineWidth(b) + 3;
     if (spines && !single && width && used && used + size > width - 160) {
       lines.push([]);
       used = 0;
@@ -787,9 +830,19 @@ export function Library({
           type="search"
           placeholder={t("Іздеу", "Поиск")}
           value={q}
-          onChange={(e) => Q(e.target.value)}
+          onChange={(e) => {
+            setMoving(false);
+            Q(e.target.value);
+          }}
         />
-        <select value={filter} onChange={(e) => F(e.target.value)}>
+        <select
+          value={filter}
+          aria-label={t("Сүзгі", "Фильтр")}
+          onChange={(e) => {
+            setMoving(false);
+            F(e.target.value);
+          }}
+        >
           <option value="">{t("Барлығы", "Все")}</option>
           {[
             ...new Set(
@@ -811,7 +864,14 @@ export function Library({
           <option value="read">{t("Оқылды", "Прочитано")}</option>
           <option value="unread">{t("Оқылмаған", "Не прочитано")}</option>
         </select>
-        <select value={sort} onChange={(e) => Z(e.target.value)}>
+        <select
+          value={sort}
+          aria-label={t("Сұрыптау", "Сортировка")}
+          onChange={(e) => {
+            setMoving(false);
+            Z(e.target.value);
+          }}
+        >
           {["order", "title", "author", "date", "progress"].map((s, i) => (
             <option key={s} value={s}>
               {
@@ -826,28 +886,73 @@ export function Library({
             </option>
           ))}
         </select>
-        <button
-          aria-label="View"
-          onClick={() => {
-            localStorage["ms-view"] = spines ? "covers" : "spines";
-            V(!spines);
-          }}
-        >
-          {spines ? <LayoutGrid /> : <LibraryBig />}
-        </button>
-        {spines && (
+        {hasShelf && (
+          <>
+            <button
+              aria-label={
+                spines
+                  ? t("Мұқабаларды көрсету", "Показать обложки")
+                  : t("Кітап түптерін көрсету", "Показать корешки")
+              }
+              onClick={() => {
+                localStorage["ms-view"] = spines ? "covers" : "spines";
+                V(!spines);
+              }}
+            >
+              {spines ? <LayoutGrid /> : <LibraryBig />}
+              {spines
+                ? t("Мұқабалар", "Обложки")
+                : t("Кітап түптері", "Корешки")}
+            </button>
+            {spines && (
+              <button
+                onClick={() => {
+                  localStorage.single = single ? "0" : "1";
+                  Y(!single);
+                }}
+              >
+                {single
+                  ? t("Көп қатар", "Несколько рядов")
+                  : t("Бір қатар", "Один ряд")}
+              </button>
+            )}
+            {sort === "order" && !query && !filter && rows.length > 1 && (
+              <button
+                aria-pressed={moving}
+                onClick={() => {
+                  setOpenBook(null);
+                  selectBook(null);
+                  setMoving(!moving);
+                }}
+              >
+                <GripVertical />
+                {moving
+                  ? t("Дайын", "Готово")
+                  : t("Ретін өзгерту", "Изменить порядок")}
+              </button>
+            )}
+          </>
+        )}
+        {(query || filter) && (
           <button
             onClick={() => {
-              localStorage.single = single ? "0" : "1";
-              Y(!single);
+              Q("");
+              F("");
             }}
           >
-            {single
-              ? t("Көп қатар", "Несколько рядов")
-              : t("Бір қатар", "Один ряд")}
+            <X />
+            {t("Сүзгілерді тазарту", "Сбросить фильтры")}
           </button>
         )}
       </div>
+      {moving && (
+        <p>
+          {t(
+            "Кітапты, содан кейін қажетті орынды таңдаңыз. Пернетақтада Alt + ← / → басыңыз.",
+            "Перетащите книгу или нажмите на неё, затем на нужное место. С клавиатуры — Alt + ← / →.",
+          )}
+        </p>
+      )}
       {page === "history" && <Stats books={rows} t={t} owner={owner} />}
       {err && <p>{err}</p>}
       {undo && (
@@ -855,7 +960,18 @@ export function Library({
           {t("Қайтару", "Отменить удаление")}
         </button>
       )}
-      {!rows.length && <p>{t("Кітаптар жоқ", "Книг пока нет")}</p>}
+      {!rows.length && (
+        <p>
+          {query || filter
+            ? t("Ештеңе табылмады", "Ничего не найдено")
+            : t("Кітаптар жоқ", "Книг пока нет")}
+        </p>
+      )}
+      {page === "quotes" &&
+        rows.length > 0 &&
+        !rows.some((b) => b.quotes.length) && (
+          <p>{t("Дәйексөздер жоқ", "Цитат пока нет")}</p>
+        )}
       {page === "quotes"
         ? rows.flatMap((b) =>
             b.quotes.map((q, i) => (
@@ -884,22 +1000,61 @@ export function Library({
               >
                 {line.map(({ b, i }) => (
                   <button
-                    className="book"
+                    className={
+                      "book" +
+                      (openBook === b.id && spines && !moving
+                        ? " revealed"
+                        : "")
+                    }
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === "mouse") reveal(e.currentTarget, b);
+                    }}
+                    onPointerLeave={() =>
+                      setOpenBook((old) => (old === b.id ? null : old))
+                    }
+                    onFocus={(e) => {
+                      if (e.currentTarget.matches(":focus-visible"))
+                        reveal(e.currentTarget, b);
+                    }}
+                    onBlur={() => setOpenBook(null)}
+                    onTransitionEnd={(e) => {
+                      if (
+                        single &&
+                        openBook === b.id &&
+                        e.propertyName === "width"
+                      )
+                        e.currentTarget.scrollIntoView({
+                          block: "nearest",
+                          inline: "nearest",
+                        });
+                    }}
                     aria-label={b.title}
                     key={b.id}
-                    draggable={sort === "order"}
+                    aria-pressed={moving ? selected === b.id : undefined}
+                    draggable={moving}
                     onDragStart={(e) =>
-                      e.dataTransfer.setData("text/plain", String(i))
+                      e.dataTransfer.setData(
+                        "application/x-kitapsore-book",
+                        b.id,
+                      )
                     }
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
                       e.preventDefault();
-                      const idx = Number(e.dataTransfer.getData("text/plain"));
-                      if (sort === "order" && rows[idx]) move(idx, i);
+                      const src = e.dataTransfer.getData(
+                        "application/x-kitapsore-book",
+                      );
+                      if (moving && src)
+                        move(
+                          rows.findIndex((x) => x.id === src),
+                          i,
+                        );
                     }}
                     onKeyDown={(e) => {
                       if (
                         sort === "order" &&
+                        !query &&
+                        !filter &&
                         e.altKey &&
                         ["ArrowLeft", "ArrowRight"].includes(e.key)
                       ) {
@@ -909,15 +1064,42 @@ export function Library({
                     }}
                     style={
                       {
-                        "--w": Math.min(64, 26 + b.pages / 15) + "px",
-                        "--h": 192 + (b.title.length % 6) * 8 + "px",
+                        "--w": spineWidth(b) + "px",
+                        "--h": height(b) + "px",
                       } as React.CSSProperties
                     }
-                    onClick={() => route(b.id)}
+                    onClick={() => {
+                      if (!moving) route(b.id);
+                      else if (selected) {
+                        void move(
+                          rows.findIndex((x) => x.id === selected),
+                          i,
+                        );
+                        selectBook(null);
+                      } else selectBook(b.id);
+                    }}
                   >
                     {spines && (
                       <span className="spine">
-                        {b.spine ? <img alt="" src={b.spine} /> : b.title}
+                        {b.spine ? (
+                          <img
+                            draggable={false}
+                            alt=""
+                            src={b.spine}
+                            onLoad={(e) => {
+                              const img = e.currentTarget;
+                              const ratio =
+                                img.naturalWidth / img.naturalHeight;
+                              setRatios((prev) =>
+                                prev[b.id] === ratio
+                                  ? prev
+                                  : { ...prev, [b.id]: ratio },
+                              );
+                            }}
+                          />
+                        ) : (
+                          b.title
+                        )}
                       </span>
                     )}
                     <Cover b={b} />

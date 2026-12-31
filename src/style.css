@@ -71,7 +71,7 @@ textarea {
   max-width: 100%;
   min-width: 0;
 }
-input:not([type="checkbox"], [type="radio"]),
+input:not([hidden], [type="checkbox"], [type="radio"]),
 textarea {
   width: 100%;
   display: block;
@@ -755,7 +755,9 @@ article > h1 {
   flex: none;
   position: relative;
   perspective: 900px;
-  transition: width 0.32s;
+  transition:
+    width 0.34s ease,
+    transform 0.34s ease;
   border-radius: 0;
 }
 .spines .book {
@@ -808,22 +810,122 @@ article > h1 {
   height: 100%;
   object-fit: contain;
 }
+
+.spines .book {
+  justify-content: flex-start;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+.spines .spine {
+  flex: none;
+  padding: 6px 0;
+  transition: transform 0.34s;
+  transform-origin: right center;
+  font-size: 14px;
+  box-shadow:
+    inset 2px 0 4px #0003,
+    inset -3px 0 5px #0003;
+}
+.book .spine:has(img) {
+  padding: 0;
+  background: var(--soft);
+}
+.book:hover {
+  background: transparent;
+}
+.book[aria-pressed="true"] {
+  outline: 3px solid var(--ink);
+  transform: translateY(-7px);
+}
 .spines .cover {
   position: absolute;
   left: var(--w);
   bottom: 0;
   height: 100%;
+  width: 150px;
   transform-origin: left;
   transform: rotateY(90deg);
-  transition: transform 0.32s;
-  visibility: hidden;
+  transition: transform 0.34s ease;
+  pointer-events: none;
 }
-.spines .book:is(:hover, :focus-visible) {
+.spines .book.revealed {
   width: calc(var(--w) + 154px);
+  transform: translateY(-6px);
+  filter: drop-shadow(2px 5px 5px #0002);
 }
-.spines .book:is(:hover, :focus-visible) .cover {
-  visibility: visible;
+.spines .book.revealed .cover {
   transform: rotateY(0);
+}
+.spines .book.revealed .spine {
+  transform: rotateY(-23deg);
+}
+.book[draggable="true"] {
+  cursor: grab;
+  outline: 1px dashed var(--muted);
+  outline-offset: 1px;
+}
+.book[draggable="true"]:focus-visible {
+  outline: 3px solid var(--ink);
+}
+.bar button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.library-data .data-tools {
+  display: grid;
+  gap: 8px;
+}
+.data-tools button {
+  border: 1px solid var(--line);
+  padding: 14px 15px;
+  text-align: left;
+  justify-content: start;
+  gap: 14px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+.data-tools small,
+.incoming-list small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.data-tools button span,
+.incoming-list .row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.incoming-list {
+  max-height: 42vh;
+  overflow: auto;
+  margin: 12px 0 18px;
+}
+.incoming-list .row {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+}
+.incoming-list .row > div {
+  flex: 1;
+}
+.library-data [role="alert"],
+.inside [role="alert"] {
+  color: var(--ink);
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.library-data .sample-link {
+  padding: 14px 0;
+}
+.library-data [role="status"] {
+  margin: 8px 0;
+}
+.undo-row {
+  border-block: 1px solid var(--line);
+  margin: 12px 0;
 }
 dialog {
   width: min(830px, 94vw);
