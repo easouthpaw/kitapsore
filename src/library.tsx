@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { changeLibraryBook } from "./bookChange";
 import {
   X,
@@ -25,6 +25,22 @@ import {
 } from "./store";
 import { statistics } from "./stats";
 import type { T } from "./main";
+import { librarySession } from "./librarySession";
+
+// Keep unfinished text in this tab only, until the editor closes.
+let readDraft: (() => string) | undefined;
+export function bookDraft() {
+  return readDraft?.() ?? "";
+}
+function useBookDraft(read: () => string) {
+  useLayoutEffect(() => {
+    const { signal } = librarySession();
+    readDraft = () => (signal.aborted ? "" : read());
+    return () => {
+      readDraft = undefined;
+    };
+  }, [read]);
+}
 export function Dialog({
   children,
   close,
@@ -257,6 +273,18 @@ function Editor({
     ["genre", t("Жанр", "Жанр")],
     ["collection", t("Жинақтар (үтір арқылы)", "Коллекции через запятую")],
   ];
+  useBookDraft(() => {
+    const textFields: typeof fields = [
+      ...fields,
+      ["summary", t("Аннотация", "Аннотация")],
+      ["passport", t("Жеке жазбалар", "Личные заметки")],
+    ];
+    if (!textFields.some(([key]) => b[key] !== book[key])) return "";
+    return textFields
+      .filter(([key]) => b[key] || b[key] !== book[key])
+      .map(([key, label]) => [label, b[key]].join("\n"))
+      .join("\n\n");
+  });
   return (
     <Dialog close={close}>
       <form
@@ -390,6 +418,30 @@ function Details({
   const saved = useRef(book);
   const pending = useRef<Book | null>(null);
   const writing = useRef(false);
+  const quoteForm = useRef<HTMLFormElement>(null);
+  useBookDraft(() => {
+    const parts: string[] = [];
+    for (const [key, label] of [
+      ["reflection", t("Кітаптан алған әсерім", "Мои впечатления")],
+      ["loan", t("Кімге берілді", "Выдача книги")],
+      ["due", t("Қайтару күні", "Дата возврата")],
+      ["current", t("Бет", "Страница")],
+    ] as const) {
+      if (b[key] !== saved.current[key]) parts.push(label + "\n" + b[key]);
+    }
+    for (const quote of b.quotes.slice(saved.current.quotes.length))
+      parts.push(
+        [quote.body, quote.page, quote.note].filter(Boolean).join("\n"),
+      );
+    if (quoteForm.current) {
+      const form = new FormData(quoteForm.current);
+      for (const name of ["quote", "page", "note"]) {
+        const value = form.get(name);
+        if (value) parts.push(String(value));
+      }
+    }
+    return parts.length ? [b.title, ...parts].join("\n\n") : "";
+  });
   const [busy, setBusy] = useState(false);
   async function flush() {
     if (writing.current) return;
@@ -543,6 +595,7 @@ function Details({
             </div>
           ))}
           <form
+            ref={quoteForm}
             onSubmit={(e) => {
               e.preventDefault();
               const data = new FormData(e.currentTarget);

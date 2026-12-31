@@ -17,10 +17,11 @@ import {
   X,
   ShieldCheck,
 } from "lucide-react";
-import { clearOwner, db, list, type Book } from "./store";
+import { clearOwner, db, download, list, type Book } from "./store";
 import type { Session, Profile } from "./cloud";
 import { LibraryData } from "./LibraryData";
-import { Library, Share } from "./library";
+import { LibraryRecovery } from "./LibraryRecovery";
+import { Library, Share, bookDraft } from "./library";
 import "@fontsource-variable/onest";
 import { Layout } from "./Layout";
 import { useBackground } from "./Background";
@@ -84,6 +85,7 @@ function App() {
     [ready, R] = useState(!configured),
     [profileSignal, setProfileSignal] = useState<AbortSignal>(),
     [checked, setChecked] = useState<AbortSignal>(),
+    [incomplete, setIncomplete] = useState(false),
     [error, E] = useState(""),
     [share, H] = useState(false),
     [books, B] = useState<Book[]>([]),
@@ -180,14 +182,18 @@ function App() {
       await reload();
       if (live && !signal.aborted) setChecked(signal);
     }
-    openProfile().catch(() => {
-      if (live && !signal.aborted)
+    openProfile().catch((cause) => {
+      if (live && !signal.aborted) {
+        setIncomplete(
+          cause instanceof Error && cause.message === "incomplete snapshot",
+        );
         E(
           t(
             "Сөрені тексеру мүмкін болмады. Бетті жаңартыңыз.",
             "Не удалось проверить полку. Обновите страницу.",
           ),
         );
+      }
     });
     return () => {
       live = false;
@@ -507,6 +513,14 @@ function App() {
         ) : !ready || !profileSignal || checked !== profileSignal ? (
           <main className="wrap">
             {error || "…"}
+            {error && ready && profileSignal && db.verno === 4 && (
+              <LibraryRecovery
+                owner={owner}
+                signal={profileSignal}
+                t={t}
+                incomplete={incomplete}
+              />
+            )}
             {error && (
               <>
                 <button onClick={() => location.reload()}>↻</button>
@@ -631,6 +645,7 @@ const root = createRoot(document.getElementById("root")!);
 let expired = false;
 function stopLibrary(changed: boolean) {
   expired = true;
+  const draft = changed ? bookDraft() : "";
   setLibraryOwner(null);
   db.close();
   const t: T = (kk, ru) => (localStorage.lang === "ru" ? ru : kk);
@@ -648,6 +663,31 @@ function stopLibrary(changed: boolean) {
               "Не удалось открыть библиотеку. Обновите страницу.",
             )}
       </p>
+      {draft && (
+        <section className="recovery">
+          <p>
+            {t(
+              "Бетті жаңартқанда мәтін өшеді. Алдымен оны көшіріңіз немесе жүктеп алыңыз.",
+              "После обновления этот текст исчезнет. Скопируйте его или скачайте черновик. Фотографии в TXT не входят.",
+            )}
+          </p>
+          <textarea
+            readOnly
+            rows={8}
+            aria-label={t("Нобай", "Черновик")}
+            value={draft}
+            onFocus={(e) => e.target.select()}
+          />
+          <button
+            className="outline"
+            onClick={() =>
+              download("KitapSore-draft.txt", draft, "text/plain;charset=utf-8")
+            }
+          >
+            {t("Нобайды жүктеп алу · TXT", "Скачать черновик · TXT")}
+          </button>
+        </section>
+      )}
       <button className="primary" onClick={() => location.reload()}>
         {t("Бетті жаңарту", "Обновить страницу")}
       </button>

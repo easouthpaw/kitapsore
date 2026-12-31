@@ -934,6 +934,22 @@ article > h1 {
   background: var(--soft);
   border-radius: 10px;
 }
+#root > main.wrap {
+  max-width: 600px;
+  margin: 6vh auto;
+  padding: 0 20px;
+}
+.recovery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 12px;
+  max-width: 540px;
+  margin: 16px 0;
+}
+.recovery button {
+  max-width: 100%;
+}
 .library-data .sample-link {
   padding: 14px 0;
 }

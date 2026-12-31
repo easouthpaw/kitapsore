@@ -3,7 +3,12 @@ import { schema, storedBook, type Book } from "./book";
 import { verifyLibrary } from "./migration";
 import { prepareSnapshotPatch } from "./migrationPatch";
 import { runMigration, type PreviewLibrary } from "./migrationJob";
-import { getSnapshot, putSnapshot, snapshotStores } from "./migrationStore";
+import {
+  getSnapshot,
+  putSnapshot,
+  snapshotStores,
+  type Manifest,
+} from "./migrationStore";
 import {
   applyUndo,
   assertCurrent,
@@ -166,6 +171,28 @@ export async function checkProfileSnapshot(
 }
 
 type OwnedBook = Book & { owner: string };
+
+// Repair only the derived tables. A missing source is never an empty replacement.
+export async function repairProfileSnapshot(
+  db: Dexie,
+  owner: string,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  if (!owner || db.verno !== 4) throw Error("inactive");
+  const source = await sourceRows(db, owner);
+  if (!source.length) throw Error("missing source");
+  const rebuilt = await runMigration({ owner, rows: source }, signal);
+  await verifyLibrary(source, rebuilt);
+  signal.throwIfAborted();
+  await atomicWrite(async (target) => {
+    const marker = await target.table<Manifest>("manifests").get(owner);
+    if (!marker || marker.counts.copies > source.length)
+      throw Error("missing source");
+    assertCurrent(await sourceRows(target, owner), source);
+    await putSnapshot(target, rebuilt, signal);
+  }, db);
+}
 
 // Bulk changes rebuild the whole snapshot before opening the write transaction.
 export async function prepareCutoverImport(

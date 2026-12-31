@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { unzipSync, strFromU8 } from "fflate";
 import { chromium } from "@playwright/test";
 
 const browser = await chromium.launch({
@@ -23,6 +25,15 @@ try {
   await app.goto(`http://127.0.0.1:${port}/#library`);
   await app.locator(".book").waitFor();
   await app.locator("header").getByText("Рус", { exact: true }).click();
+  await app.locator(".book").click();
+  await app.locator('textarea[name="quote"]').fill("Pending quote");
+  await app.locator('input[name="note"]').fill("Pending note");
+  const editor = await context.newPage();
+  await editor.setViewportSize({ width: 360, height: 740 });
+  await editor.goto(`http://127.0.0.1:${port}/#library`);
+  await editor.locator(".book").click();
+  await editor.getByRole("button", { name: "Изменить", exact: true }).click();
+  await editor.locator(".fields input").first().fill("Unfinished title");
   await current.evaluate(async () => {
     const { db } = await import("/src/store.ts");
     const { snapshotStores } = await import("/src/migrationStore.ts");
@@ -60,6 +71,21 @@ try {
   );
   assert.deepEqual(await current.evaluate(() => window.read()), [4, ""]);
   await app.getByText(/Библиотека изменилась в другой вкладке/).waitFor();
+  const draft = await app.getByLabel("Черновик").inputValue();
+  assert.match(draft, /Pending quote/);
+  assert.match(draft, /Pending note/);
+  assert.doesNotMatch(draft, /Unfinished title/);
+  const downloading = editor.waitForEvent("download");
+  await editor.getByRole("button", { name: /Скачать черновик/ }).click();
+  const text = await readFile(await (await downloading).path(), "utf8");
+  assert.match(text, /Unfinished title/);
+  assert.doesNotMatch(text, /Pending note/);
+  assert.ok(
+    await editor.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await editor.close();
   assert.equal(await app.locator(".book").count(), 0);
   assert.equal(
     await app.evaluate(async () => (await import("/src/store.ts")).db.isOpen()),
@@ -83,6 +109,10 @@ try {
   );
   assert.deepEqual(await current.evaluate(() => window.read()), [3, "second"]);
   await app.getByRole("button", { name: "Обновить страницу" }).click();
+  await app.waitForURL(/#library\/a/);
+  await app.locator('textarea[name="quote"]').waitFor();
+  await app.keyboard.press("Escape");
+  await app.waitForURL(/#library$/);
   await app.locator(".book").waitFor();
   assert.deepEqual(await current.evaluate(() => window.read()), [4, "second"]);
   await app.evaluate(async () => {
@@ -111,8 +141,26 @@ try {
     }),
     "third",
   );
-  await current.evaluate(async () => (await window.prepare())());
-  await app.reload();
+  const pending = app.waitForEvent("download");
+  await app.getByRole("button", { name: /Скачать исходные книги/ }).click();
+  const zip = await readFile(await (await pending).path());
+  const backup = JSON.parse(strFromU8(unzipSync(zip)["library.json"]));
+  assert.deepEqual(
+    backup.books.map((b) => b.reflection),
+    ["third"],
+  );
+  const repair = app.getByRole("button", { name: "Восстановить полку" });
+  await current.evaluate(async () => {
+    const { db } = await import("/src/store.ts");
+    await db.table("manifests").update("guest", { "counts.copies": 2 });
+  });
+  await repair.click();
+  await app.getByText(/Исходных книг недостаточно/).waitFor();
+  await current.evaluate(async () => {
+    const { db } = await import("/src/store.ts");
+    await db.table("manifests").update("guest", { "counts.copies": 1 });
+  });
+  await repair.click();
   await app.locator(".book").waitFor();
   assert.deepEqual(await current.evaluate(() => window.read()), [4, "third"]);
   console.log(
