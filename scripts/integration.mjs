@@ -67,6 +67,7 @@ if (process.argv.includes("resume")) {
       "migration-import",
       "migration-owner",
       "migration-tabs",
+      "storage-mode",
       "migration-scale",
       "migration-latency",
       "migration-recovery",

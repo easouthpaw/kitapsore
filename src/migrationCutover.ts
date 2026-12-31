@@ -7,6 +7,7 @@ import {
   getSnapshot,
   putSnapshot,
   snapshotStores,
+  sections,
   type Manifest,
 } from "./migrationStore";
 import {
@@ -171,6 +172,51 @@ export async function checkProfileSnapshot(
 }
 
 type OwnedBook = Book & { owner: string };
+
+// The physical schema is shared. Only the selected profile gets a manifest.
+export async function switchProfileStorage(
+  db: Dexie,
+  owner: string,
+  backup: Book[] | null,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  if (!owner) throw Error("missing owner");
+  if (backup) {
+    const source = await sourceRows(db, owner);
+    assertCurrent(source, backup);
+    const snapshot = await runMigration({ owner, rows: source }, signal);
+    await verifyLibrary(source, snapshot);
+    signal.throwIfAborted();
+    if (db.verno === 3) {
+      db.close();
+      db.version(4).stores(snapshotStores);
+      await db.open();
+    }
+    signal.throwIfAborted();
+    if (db.backendDB().version !== 40) throw Error("unsupported schema");
+    await atomicWrite(async (target) => {
+      if (await target.table("manifests").get(owner)) throw Error("stale");
+      assertCurrent(await sourceRows(target, owner), source);
+      await putSnapshot(target, snapshot, signal);
+    }, db);
+    return;
+  }
+  const { source, snapshot } = await readState(owner, false, db);
+  if (!snapshot) throw Error("stale");
+  await verifyLibrary(source, snapshot);
+  signal.throwIfAborted();
+  await atomicWrite(async (target) => {
+    if (!(await target.table("manifests").get(owner))) throw Error("stale");
+    assertCurrent(await sourceRows(target, owner), source);
+    for (const name of sections) {
+      signal.throwIfAborted();
+      await target.table(name).where("owner").equals(owner).delete();
+    }
+    await target.table("manifests").delete(owner);
+    signal.throwIfAborted();
+  }, db);
+}
 
 // Repair only the derived tables. A missing source is never an empty replacement.
 export async function repairProfileSnapshot(

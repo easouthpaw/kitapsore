@@ -12,6 +12,7 @@ import { changeLibrary } from "./libraryImport";
 import { readBackup, createBackup } from "./backupJob";
 import { librarySession } from "./librarySession";
 import { Dialog } from "./library";
+import { StorageMode } from "./StorageMode";
 import type { T } from "./main";
 
 const sample = "KitapSore-sample.zip";
@@ -70,6 +71,7 @@ export function LibraryData({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [previous, setPrevious] = useState(false);
+  const [storage, setStorage] = useState(false);
   const [source, setSource] = useState("");
   const [excluded, setExcluded] = useState(0);
   const [limit, setLimit] = useState(20);
@@ -383,6 +385,16 @@ export function LibraryData({
         >
           {t("Қонақ сөресін көшіру", "Скопировать гостевую полку")}
         </button>
+      )}
+      <button
+        className="outline"
+        disabled={busy}
+        onClick={() => setStorage(true)}
+      >
+        {t("Сақтау режимі · v3 / v4", "Режим хранения · v3 / v4")}
+      </button>
+      {storage && (
+        <StorageMode owner={owner} t={t} close={() => setStorage(false)} />
       )}
       {pending && (
         <Dialog
