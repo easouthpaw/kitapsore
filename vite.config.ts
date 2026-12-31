@@ -70,7 +70,10 @@ export default defineConfig(async ({ mode, command, isPreview }) => ({
         icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
       },
       workbox: {
-        globPatterns: ["**/*.{html,js,css,png,webp,woff2,woff,ttf,svg}"],
+        globPatterns: [
+          "**/*.{html,js,css,png,webp,woff2,woff,ttf,svg}",
+          "KitapSore-sample.zip",
+        ],
       },
     }),
   ],

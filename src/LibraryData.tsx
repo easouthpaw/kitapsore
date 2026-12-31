@@ -10,9 +10,11 @@ import {
 } from "./store";
 import { changeLibrary } from "./libraryImport";
 import { readBackup, createBackup } from "./backupJob";
+import { librarySession } from "./librarySession";
 import { Dialog } from "./library";
 import type { T } from "./main";
 
+const sample = "KitapSore-sample.zip";
 const names: Record<keyof Book, [string, string]> = {
   id: ["ID", "ID"],
   title: ["атауы", "название"],
@@ -105,6 +107,25 @@ export function LibraryData({
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
       const reason = e instanceof Error ? e.message : "";
+      if (reason === "access" || reason === "sample" || reason === "worker") {
+        setError(
+          reason === "access"
+            ? t(
+                "Браузер файлды аша алмады. Файлды құрылғыға сақтап, қайта таңдаңыз.",
+                "Браузер не смог открыть файл. Сохраните его на устройстве и выберите заново.",
+              )
+            : reason === "sample"
+              ? t(
+                  "Үлгі жүктелмеді. Байланысты тексеріңіз.",
+                  "Не удалось загрузить пример. Проверьте подключение и попробуйте снова.",
+                )
+              : t(
+                  "Өңдеу модулі жүктелмеді. Бетті жаңартыңыз.",
+                  "Не удалось загрузить модуль резервных копий. Обновите страницу.",
+                ),
+        );
+        return;
+      }
       if (reason === "stale") {
         closePreview();
         setError(
@@ -322,9 +343,34 @@ export function LibraryData({
           </button>
         </div>
       )}
-      <a className="sample-link" href="/KitapSore-sample.zip" download>
+      <button
+        disabled={busy}
+        onClick={() =>
+          perform(async () => {
+            const { signal } = librarySession();
+            let blob: Blob;
+            try {
+              const response = await fetch("/" + sample, { signal });
+              if (!response.ok) throw Error("sample");
+              blob = await response.blob();
+            } catch {
+              signal.throwIfAborted();
+              throw Error("sample");
+            }
+            signal.throwIfAborted();
+            preview(
+              sample,
+              await readBackup(owner, new File([blob], sample), books),
+            );
+          }, true)
+        }
+      >
         <FileArchive />
-        {t("Үлгіні жүктеп алу · 12 кітап", "Скачать пример · 12 книг")}
+        {t("Үлгіні ашу · 12 кітап", "Открыть пример · 12 книг")}
+      </button>
+      <a className="sample-link" href={"/" + sample} download>
+        <Download />
+        {t("Үлгіні жүктеп алу · ZIP", "Скачать пример · ZIP")}
       </a>
       {owner !== "guest" && (
         <button

@@ -23,6 +23,15 @@ try {
   await p.locator(".book").waitFor();
   assert.equal(await p.locator(".book").count(), 1);
   console.log("PASS offline load, create and persistence");
+  await p.evaluate(() => { location.hash = "settings"; });
+  await p.locator("header").getByText("Рус", { exact: true }).click();
+  await p.getByRole("button", { name: /Открыть пример/ }).click();
+  await p.getByText(/Новых книг · 12/).waitFor();
+  await p.getByText("Отмена", { exact: true }).click();
+  await p.evaluate(() => { location.hash = "library"; });
+  await p.locator(".book").waitFor();
+  assert.equal(await p.locator(".book").count(), 1);
+  console.log("PASS offline sample preview and cancel");
 } finally {
   await browser.close();
 }

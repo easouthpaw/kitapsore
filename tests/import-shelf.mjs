@@ -53,6 +53,10 @@ try {
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(rows)),
   });
+  const openSample = box.getByRole("button", { name: /Открыть пример/ });
+  await openSample.click();
+  await p.getByText(/Новых книг · 12/).waitFor();
+  await p.getByText("Отмена", { exact: true }).click();
   await choose(sample);
   await p.getByText(/Новых книг · 12/).waitFor();
   await p.getByText("Объединить", { exact: true }).click();
@@ -63,6 +67,10 @@ try {
     buffer: Buffer.from("wrong"),
   });
   await box.getByRole("alert").waitFor();
+  await openSample.click();
+  await p.getByText(/Совпадают · 12/).waitFor();
+  await p.getByText("Отмена", { exact: true }).click();
+  assert.equal(await box.getByRole("alert").count(), 0);
   await choose(
     json([
       { id: "q", title: "A" },

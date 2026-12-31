@@ -24,9 +24,15 @@ self.onmessage = async ({ data }: MessageEvent<BackupRequest>) => {
         : await parseBackup(data.file, data.existing);
     self.postMessage({ result });
   } catch (e) {
-    const error = e instanceof Error ? e.message : "format";
+    const error =
+      e instanceof DOMException &&
+      ["NotFoundError", "NotReadableError", "SecurityError"].includes(e.name)
+        ? "access"
+        : e instanceof Error
+          ? e.message
+          : "format";
     self.postMessage({
-      error: ["limit", "duplicates", "integrity"].includes(error)
+      error: ["access", "limit", "duplicates", "integrity"].includes(error)
         ? error
         : "format",
     });

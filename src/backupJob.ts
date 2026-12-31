@@ -30,7 +30,7 @@ async function run<T>(owner: string, request: BackupRequest) {
     return await new Promise<T>((resolve, reject) => {
       cancel = () => reject(signal.reason);
       signal.addEventListener("abort", cancel, { once: true });
-      worker.onerror = worker.onmessageerror = () => reject(Error("format"));
+      worker.onerror = worker.onmessageerror = () => reject(Error("worker"));
       worker.onmessage = ({ data }) =>
         data.error ? reject(Error(data.error)) : resolve(data.result);
       worker.postMessage(request);
