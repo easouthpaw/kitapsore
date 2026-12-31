@@ -15,11 +15,14 @@ try {
     const { schema } = await import("/src/book.ts");
     const { prepareCutover, prepareBookChange, readCutover } =
       await import("/src/migrationCutover.ts");
-    const { splitLibrary } = await import("/src/migration.ts");
+    const { runMigration } = await import("/src/migrationJob.ts");
     window.activate = async (rows) => {
       const commit = await prepareCutover(
         "guest",
-        splitLibrary("guest", rows),
+        await runMigration(
+          { owner: "guest", rows },
+          new AbortController().signal,
+        ),
         new AbortController().signal,
       );
       await commit();

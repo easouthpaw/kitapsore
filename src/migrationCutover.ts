@@ -1,7 +1,8 @@
 import Dexie from "dexie";
 import { schema, storedBook, type Book } from "./book";
 import { verifyLibrary } from "./migration";
-import { runMigration, type PreviewLibrary } from "./migrationJob";
+import { prepareSnapshotPatch } from "./migrationPatch";
+import type { PreviewLibrary } from "./migrationJob";
 import { getSnapshot, putSnapshot, snapshotStores } from "./migrationStore";
 import { assertCurrent, differences } from "./store";
 
@@ -128,7 +129,6 @@ export async function readCutover(owner: string) {
 type OwnedBook = Book & { owner: string };
 
 // Rebuild derived IDs and references when an edition loses its first copy.
-// Only the rehearsal uses full snapshots for individual book edits.
 export async function prepareBookChange(
   owner: string,
   before: OwnedBook | null,
@@ -153,9 +153,13 @@ export async function prepareBookChange(
   if (expected ? !current || differences(current, expected).length : current)
     throw Error("stale");
   await verifyLibrary(source, snapshot);
-  const rows = source.filter((row) => row.id !== id);
-  if (next) rows.push(next);
-  const updated = await runMigration({ owner, rows }, signal);
+  const applyPatch = await prepareSnapshotPatch(
+    source,
+    snapshot,
+    current,
+    next,
+    signal,
+  );
   signal.throwIfAborted();
   return async () => {
     signal.throwIfAborted();
@@ -166,7 +170,7 @@ export async function prepareBookChange(
       const books = db.table<OwnedBook>("books");
       if (next) await books.put(next);
       else await books.delete([owner, id]);
-      await putSnapshot(db, updated, signal);
+      await applyPatch(db);
     });
   };
 }

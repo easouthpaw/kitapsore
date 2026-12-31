@@ -9,9 +9,15 @@ import {
 import { librarySession } from "./librarySession";
 import { assertCurrent, list } from "./store";
 
-const sections = ["authors", "works", "editions", "copies", "media"] as const;
+export const sections = [
+  "authors",
+  "works",
+  "editions",
+  "copies",
+  "media",
+] as const;
 type Section = (typeof sections)[number];
-type Manifest = { owner: string; counts: Record<Section, number> };
+export type Manifest = { owner: string; counts: Record<Section, number> };
 
 // Isolated rehearsal only. No production database handle or configurable target.
 function stagingDatabase() {

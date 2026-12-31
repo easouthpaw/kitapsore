@@ -130,7 +130,7 @@ try {
   const popup = p.waitForEvent("popup");
   await p.getByText("Войти через Google").click();
   const win = await popup;
-  await win.waitForLoadState();
+  // The emulator form is usable while external assets are still loading.
   await win.getByText("Add new account", { exact: false }).click();
   await win
     .locator("input")
