@@ -60,6 +60,7 @@ if (process.argv.includes("resume")) {
     for (const test of [
       "security",
       "migration",
+        "migration-worker",
       "browser",
       "layout",
       "import-shelf",

@@ -68,12 +68,20 @@ try {
     );
     const counts = await page.evaluate(async () => {
       const { db } = await import("/src/store.ts");
-      const { splitLibrary, verifyLibrary } = await import("/src/migration.ts");
+      const { verifyLibrary } = await import("/src/migration.ts");
+      const { previewMigration } = await import("/src/migrationJob.ts");
       const results = [];
       for (const owner of ["guest", "other"]) {
         const rows = await db.books.where({ owner }).toArray();
-        const library = structuredClone(splitLibrary(owner, rows));
+        const library = await previewMigration(
+          owner,
+          new AbortController().signal,
+        );
         await verifyLibrary(rows, library);
+        const preview = await createImageBitmap(library.media[0].thumbnail);
+        if (preview.width !== 1 || preview.height !== 1)
+          throw Error("small image enlarged");
+        preview.close();
         results.push([
           library.authors.length,
           library.works.length,
