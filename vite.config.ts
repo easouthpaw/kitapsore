@@ -37,6 +37,13 @@ async function localAuth(mode: string, command: string, preview?: boolean) {
   }
 }
 export default defineConfig(async ({ mode, command, isPreview }) => ({
+  // Concurrent guest and emulator servers must not invalidate each other’s dependencies.
+  cacheDir:
+    mode === "emulator"
+      ? "node_modules/.vite-emulator"
+      : mode === "development"
+        ? "node_modules/.vite-dev"
+        : undefined,
   define: await localAuth(mode, command, isPreview),
   server: {
     fs: {

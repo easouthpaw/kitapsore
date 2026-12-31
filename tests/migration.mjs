@@ -1,10 +1,19 @@
+import { readFileSync } from "node:fs";
+import { unzipSync, strFromU8 } from "fflate";
 import { chromium } from "@playwright/test";
 import { strict as assert } from "node:assert";
+const archived = JSON.parse(
+  strFromU8(
+    unzipSync(
+      readFileSync(new URL("./fixtures/library-v1.zip", import.meta.url)),
+    )["library.json"],
+  ),
+).books;
 const browser = await chromium.launch({
   channel: process.env.CI ? "chromium" : "chrome",
 });
 try {
-  for (const version of [1, 2]) {
+  for (const version of [1, 2, 3]) {
     const page = await browser.newPage();
     const origin =
       process.env.KS_INTEGRATION === "1"
@@ -12,7 +21,7 @@ try {
         : "http://127.0.0.1:5173";
     await page.goto(origin + "/icon.svg");
     await page.evaluate(
-      (version) =>
+      ({ version, archived }) =>
         new Promise((resolve, reject) => {
           const req = indexedDB.open("KitapSore", version * 10);
           req.onerror = () => reject(req.error);
@@ -22,14 +31,21 @@ try {
               keyPath: ["owner", "id"],
             });
             books.createIndex("owner", "owner");
-            for (const owner of ["guest", "other"])
-              books.add({
-                id: "legacy",
-                owner,
-                title: "old-" + owner,
-                reflection: "private-" + owner,
-              });
-            if (version === 2)
+            for (const owner of ["guest", "other"]) {
+              for (const b of archived)
+                books.add({
+                  ...b,
+                  owner,
+                  title: owner === "guest" ? b.title : "Other library",
+                  reflection: b.reflection.replace("guest", owner),
+                });
+            }
+            if (version === 3)
+              db.createObjectStore("previous").add(
+                [{ ...archived[0], reflection: "before-replace" }],
+                "guest",
+              );
+            if (version >= 2)
               db.createObjectStore("backgrounds").add(
                 { kind: "books", position: 50 },
                 "other",
@@ -40,7 +56,7 @@ try {
             resolve();
           };
         }),
-      version,
+      { version, archived },
     );
     await page.goto(origin + "/#library");
     await page.locator(".book").first().waitFor({ timeout: 12000 });
@@ -48,7 +64,7 @@ try {
       await page
         .locator(".book")
         .evaluateAll((books) => books.map((b) => b.ariaLabel)),
-      ["old-guest"],
+      archived.map((b) => b.title),
     );
     const upgraded = await page.evaluate(
       () =>
@@ -59,10 +75,18 @@ try {
             const db = r.result,
               tx = db.transaction(["books", "backgrounds", "previous"]);
             const books = tx.objectStore("books").getAll(),
+              previous = tx.objectStore("previous").get("guest"),
               bg = tx.objectStore("backgrounds").get("other");
             tx.oncomplete = () => {
               resolve({
-                notes: books.result.map((b) => b.reflection).sort(),
+                rows: books.result.map((b) => [
+                  b.owner,
+                  b.id,
+                  b.reflection,
+                  b.publisher,
+                  b.cover,
+                ]),
+                previous: previous.result?.[0].reflection,
                 background: bg.result?.kind,
               });
               db.close();
@@ -70,11 +94,25 @@ try {
           };
         }),
     );
-    assert.deepEqual(upgraded.notes, ["private-guest", "private-other"]);
-    if (version === 2) assert.equal(upgraded.background, "books");
+    assert.deepEqual(
+      upgraded.rows,
+      ["guest", "other"].flatMap((owner) =>
+        archived.map((b) => [
+          owner,
+          b.id,
+          b.reflection.replace("guest", owner),
+          b.publisher,
+          b.cover,
+        ]),
+      ),
+    );
+    if (version === 3) assert.equal(upgraded.previous, "before-replace");
+    if (version >= 2) assert.equal(upgraded.background, "books");
     await page.close();
   }
-  console.log("PASS IndexedDB migrations from versions 1 and 2");
+  console.log(
+    "PASS IndexedDB migrations from versions 1 and 2, version 3 baseline",
+  );
 } finally {
   await browser.close();
 }

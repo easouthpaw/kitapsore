@@ -1,0 +1,41 @@
+[
+  {
+    "title": "Жол дәптері",
+    "author": "Сынақ авторы",
+    "publisher": "Бірінші баспа",
+    "year": 2020,
+    "isbn": "9780306406157",
+    "pages": 120,
+    "annotation": "Архив",
+    "visible": true,
+    "id": "copy-a",
+    "reflection": "private-guest-a",
+    "current": 21,
+    "status": "reading"
+  },
+  {
+    "title": "Жол дәптері",
+    "author": "Сынақ авторы",
+    "publisher": "Бірінші баспа",
+    "year": 2020,
+    "isbn": "9780306406157",
+    "pages": 120,
+    "annotation": "Архив",
+    "visible": true,
+    "id": "copy-b",
+    "reflection": "private-guest-b",
+    "loan": "Reader B"
+  },
+  {
+    "title": "Жол дәптері",
+    "author": "Сынақ авторы",
+    "publisher": "Екінші баспа",
+    "year": 2024,
+    "isbn": "9783161484100",
+    "pages": 190,
+    "annotation": "Архив",
+    "visible": true,
+    "id": "copy-c",
+    "reflection": "private-guest-c"
+  }
+]
