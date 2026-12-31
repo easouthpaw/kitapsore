@@ -18,4 +18,6 @@ const terminal = createInterface({
 terminal.once("line", () => terminal.close());
 terminal.once("close", async () => {
   await server.close();
+  // Release inherited Windows stdin so the parent CLI can export the emulators.
+  process.stdin.unref?.();
 });
