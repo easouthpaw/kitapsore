@@ -33,7 +33,7 @@ const contacts = [
   ],
   [
     "GitHub",
-    "#",
+    "https://github.com/easouthpaw",
     <svg
       viewBox="0 0 24 24"
       fill="none"
@@ -44,7 +44,7 @@ const contacts = [
       <path d="M9 21v-3c-4 1-4-2-6-2.5M9 18c0-1 .2-1.8 1-2.5-3.6-.4-7-1.6-7-6 0-1.6.6-2.9 1.7-4-.2-.7-.4-2 .2-3.2 1.1 0 2.7.6 4 1.5a15 15 0 0 1 6.2 0c1.3-.9 2.9-1.5 4-1.5.6 1.2.4 2.5.2 3.2 1.1 1.1 1.7 2.4 1.7 4 0 4.4-3.4 5.6-7 6 .8.7 1 1.5 1 2.5v3" />
     </svg>,
   ],
-  ["Email", "#", <Mail />],
+  ["Email", "mailto:aibolatermekbay@internet.ru", <Mail />],
 ] as const;
 
 function Footer({ t, toggleTheme }: Pick<Props, "t" | "toggleTheme">) {
@@ -109,12 +109,8 @@ function Footer({ t, toggleTheme }: Pick<Props, "t" | "toggleTheme">) {
                   key={name}
                   href={url}
                   aria-label={name}
-                  title={
-                    url === "#" ? name + " · " + t("Жақында", "Скоро") : name
-                  }
-                  aria-disabled={url === "#" || undefined}
-                  onClick={url === "#" ? (e) => e.preventDefault() : undefined}
-                  target={url === "#" ? undefined : "_blank"}
+                  title={name}
+                  target={url.startsWith("mailto:") ? undefined : "_blank"}
                   rel="noopener noreferrer"
                 >
                   {icon}

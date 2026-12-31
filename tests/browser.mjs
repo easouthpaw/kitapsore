@@ -46,8 +46,8 @@ try {
   await p.getByLabel("Страниц").fill("320");
   await p.getByText("Сохранить", { exact: true }).click();
   await p.locator(".book").click();
-  await p.getByLabel("Мои впечатления").fill("secret-note");
-  await p.waitForTimeout(350);
+  await p.getByLabel("Мои впечатления").pressSequentially("secret-note");
+  await p.locator("dialog .danger:enabled").waitFor();
   await p.reload();
   await p.getByLabel("Мои впечатления").waitFor();
   assert.equal(

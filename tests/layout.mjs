@@ -1,13 +1,19 @@
-const integration=process.env.KS_INTEGRATION==="1"
+const integration = process.env.KS_INTEGRATION === "1";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({ channel: process.env.CI ? "chromium" : "chrome" });
+const browser = await chromium.launch({
+  channel: process.env.CI ? "chromium" : "chrome",
+});
 try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
   });
   page.setDefaultTimeout(5000);
-  await page.goto(integration?"http://127.0.0.1:5274/#profile":"http://127.0.0.1:5173/#profile");
+  await page.goto(
+    integration
+      ? "http://127.0.0.1:5274/#profile"
+      : "http://127.0.0.1:5173/#profile",
+  );
   const toggle = page.locator(".toggle"),
     side = page.locator("#sidebar"),
     footer = page.locator("footer");
@@ -100,6 +106,18 @@ try {
     await footer.getByLabel("Instagram").getAttribute("href"),
     "https://www.instagram.com/easouthpaw/",
   );
+  const github = footer.getByLabel("GitHub");
+  const email = footer.getByLabel("Email");
+  assert.equal(
+    await github.getAttribute("href"),
+    "https://github.com/easouthpaw",
+  );
+  assert.equal(await github.getAttribute("target"), "_blank");
+  assert.equal(
+    await email.getAttribute("href"),
+    "mailto:aibolatermekbay@internet.ru",
+  );
+  assert.equal(await email.getAttribute("target"), null);
   await page.setViewportSize({ width: 390, height: 844 });
   await side.waitFor({ state: "hidden" });
   await toggle.click();
@@ -127,11 +145,9 @@ try {
       await footer.screenshot({
         path: "test-results/footer-" + width + "-" + theme + ".png",
       });
-      await page
-        .locator(".hero")
-        .screenshot({
-          path: "test-results/hero-" + width + "-" + theme + ".png",
-        });
+      await page.locator(".hero").screenshot({
+        path: "test-results/hero-" + width + "-" + theme + ".png",
+      });
       await toggleTheme.click();
       await page.waitForFunction(
         (dark) => document.documentElement.classList.contains("dark") === dark,

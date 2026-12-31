@@ -358,10 +358,6 @@ footer nav a:not(.word):hover {
 footer nav a {
   padding: 7px;
 }
-footer [aria-disabled] {
-  cursor: default;
-  opacity: 0.8;
-}
 @media (max-width: 1120px) {
   .footer-inner {
     width: 92%;

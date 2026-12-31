@@ -47,6 +47,32 @@ try {
       }
       const owner = owners[0];
       setLibraryOwner(owner);
+      const { changeLibraryBook } = await import("/src/bookChange.ts");
+      const { getSnapshot } = await import("/src/migrationStore.ts");
+      const { verifyLibrary } = await import("/src/migration.ts");
+      const added = schema.parse({ id: "new", title: "New book" });
+      const edited = { ...added, title: "Edited book", reflection: "saved" };
+      async function checkBook(expected) {
+        const rows = await db.books.where({ owner }).toArray();
+        const row = rows.find((b) => b.id === added.id);
+        if (
+          row?.title !== expected?.title ||
+          row?.reflection !== expected?.reflection
+        )
+          throw Error("incorrect book");
+        if (version === 4)
+          await verifyLibrary(rows, await getSnapshot(db, owner));
+      }
+      await changeLibraryBook(owner, null, added);
+      await checkBook(added);
+      await changeLibraryBook(owner, added, edited);
+      const conflict = await changeLibraryBook(owner, added, null).catch(
+        (e) => e.message,
+      );
+      if (conflict !== "stale") throw Error("stale deletion accepted");
+      await checkBook(edited);
+      await changeLibraryBook(owner, edited, null);
+      await checkBook(null);
       const rows = (await list(owner)).reverse();
       await saveOrder(db, owner, rows, [7, 7]);
       const stale = await saveOrder(db, owner, rows, [7, 7]).catch(

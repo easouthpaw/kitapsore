@@ -1,13 +1,20 @@
-import type { Book } from "./book";
+import { storedBook, schema, type Book } from "./book";
+import { db, differences } from "./store";
+import { librarySession } from "./librarySession";
 
 type Row = Book & { owner: string };
-export type Edit = { owner: string; before: Row | null; after: Row | null };
+export type Edit = {
+  owner: string;
+  before: Row | null;
+  after: Row | null;
+  live?: boolean;
+};
 export type EditReply =
   | { status: "ready" | "saved" }
   | { status: "error"; name: string; message: string };
 
 // One worker owns the snapshot and the final transaction. Only the edited
-// book crosses the UI boundary. The database is the isolated cutover copy.
+// book crosses the UI boundary. Rehearsals default to the isolated copy.
 export function saveBookChange(edit: Edit, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted();
@@ -55,4 +62,38 @@ export function saveBookChange(edit: Edit, signal: AbortSignal) {
       fail(error);
     }
   });
+}
+
+export async function changeLibraryBook(
+  owner: string,
+  before: Book | null,
+  after: Book | null,
+) {
+  const { owner: current, signal } = librarySession();
+  const id = before?.id ?? after?.id;
+  if (owner !== current || !id || (after && after.id !== id))
+    throw Error("invalid edit");
+  const next = after && { ...schema.parse(after), owner };
+  const saved = await db.transaction("rw", db.tables, async () => {
+    signal.throwIfAborted();
+    if (db.verno === 4 && (await db.table("manifests").get(owner)))
+      return false;
+    const row = await db.books.get([owner, id]);
+    if (before ? !row || differences(storedBook(row), before).length : row)
+      throw Error("stale");
+    signal.throwIfAborted();
+    if (next) await db.books.put(next);
+    else await db.books.delete([owner, id]);
+    return true;
+  });
+  if (!saved)
+    await saveBookChange(
+      {
+        owner,
+        before: before && { ...before, owner },
+        after: next,
+        live: true,
+      },
+      signal,
+    );
 }

@@ -32,8 +32,11 @@ async function sourceRows(db: Dexie, owner: string) {
 }
 
 // Dexie may report AbortError when Chromium rejects the final commit for quota.
-async function atomicWrite(write: (db: Dexie) => Promise<void>) {
-  const db = rehearsalDatabase(4);
+async function atomicWrite(
+  write: (db: Dexie) => Promise<void>,
+  connection?: Dexie,
+) {
+  const db = connection ?? rehearsalDatabase(4);
   try {
     await db.transaction("rw", db.tables, () => write(db));
   } catch (error) {
@@ -44,7 +47,7 @@ async function atomicWrite(write: (db: Dexie) => Promise<void>) {
       throw error.inner;
     throw error;
   } finally {
-    db.close();
+    if (!connection) db.close();
   }
 }
 
@@ -102,8 +105,12 @@ export async function prepareCutover(
   }
 }
 
-async function readState(owner: string, includePrevious = false) {
-  const db = rehearsalDatabase(4);
+async function readState(
+  owner: string,
+  includePrevious = false,
+  connection?: Dexie,
+) {
+  const db = connection ?? rehearsalDatabase(4);
   try {
     return await db.transaction("r", db.tables, async () => {
       const source = await sourceRows(db, owner);
@@ -117,7 +124,7 @@ async function readState(owner: string, includePrevious = false) {
       };
     });
   } finally {
-    db.close();
+    if (!connection) db.close();
   }
 }
 
@@ -187,6 +194,7 @@ export async function prepareBookChange(
   before: OwnedBook | null,
   after: OwnedBook | null,
   signal: AbortSignal,
+  connection?: Dexie,
 ) {
   signal.throwIfAborted();
   if (
@@ -199,7 +207,7 @@ export async function prepareBookChange(
   if (!id || (after && after.id !== id)) throw Error("invalid identity");
   const expected = before && storedBook(before);
   const next = after && { ...schema.parse(after), owner };
-  const { source, snapshot } = await readState(owner);
+  const { source, snapshot } = await readState(owner, false, connection);
   signal.throwIfAborted();
   if (!snapshot) throw Error("inactive");
   const current = source.find((row) => row.id === id);
@@ -224,6 +232,6 @@ export async function prepareBookChange(
       if (next) await books.put(next);
       else await books.delete([owner, id]);
       await applyPatch(db);
-    });
+    }, connection);
   };
 }

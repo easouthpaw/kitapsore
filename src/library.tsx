@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { changeLibraryBook } from "./bookChange";
 import {
   X,
   Plus,
@@ -379,27 +380,51 @@ function Details({
 }: {
   book: Book;
   t: T;
-  save: Save;
+  save: (before: Book, after: Book) => Promise<void>;
   edit: () => void;
   remove: () => void;
   close: () => void;
 }) {
   const [b, S] = useState(book),
     [err, E] = useState(false);
+  const saved = useRef(book);
+  const pending = useRef<Book | null>(null);
+  const writing = useRef(false);
+  const [busy, setBusy] = useState(false);
+  async function flush() {
+    if (writing.current) return;
+    writing.current = true;
+    setBusy(true);
+    try {
+      while (pending.current) {
+        const next = pending.current;
+        pending.current = null;
+        await save(saved.current, next);
+        saved.current = next;
+        E(false);
+      }
+    } catch {
+      E(true);
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
   const patch = (v: Partial<Book>) => {
     const next = { ...b, ...v };
     S(next);
-    save(next)
-      .then(() => E(false))
-      .catch(() => E(true));
+    pending.current = next;
+    void flush();
   };
   return (
     <Dialog close={close}>
       <div className="detail">
         <div>
           <Cover b={b} />
-          <button onClick={edit}>{t("Өңдеу", "Изменить")}</button>
-          <button className="danger" onClick={remove}>
+          <button disabled={busy} onClick={edit}>
+            {t("Өңдеу", "Изменить")}
+          </button>
+          <button disabled={busy} className="danger" onClick={remove}>
             {t("Жою", "Удалить")}
           </button>
         </div>
@@ -687,8 +712,8 @@ export function Library({
   }, [path]);
   const [page, id] = path.split("/"),
     active = books.find((b) => b.id === id);
-  const save = async (b: Book) => {
-    await db.books.put({ ...schema.parse(b), owner });
+  const save = async (before: Book | null, b: Book) => {
+    await changeLibraryBook(owner, before, b);
     await reload();
   };
   const route = (id?: string) => {
@@ -948,7 +973,15 @@ export function Library({
       {page === "history" && <Stats books={rows} t={t} owner={owner} />}
       {err && <p>{err}</p>}
       {undo && (
-        <button onClick={() => save(undo).then(() => U(null))}>
+        <button
+          onClick={() =>
+            save(null, undo)
+              .then(() => U(null))
+              .catch(() =>
+                E(t("Қалпына келмеді", "Не удалось восстановить книгу")),
+              )
+          }
+        >
           {t("Қайтару", "Отменить удаление")}
         </button>
       )}
@@ -1111,7 +1144,7 @@ export function Library({
               !confirm(t("Тағы бір дана?", "Добавить ещё один экземпляр?"))
             )
               throw Error();
-            await save(b);
+            await save(active?.id === edit.id ? edit : null, b);
           }}
         />
       ) : (
@@ -1126,7 +1159,7 @@ export function Library({
             remove={async () => {
               if (confirm(t("Жою керек пе?", "Удалить книгу?"))) {
                 try {
-                  await db.books.delete([owner, active.id]);
+                  await changeLibraryBook(owner, active, null);
                   U(active);
                   route();
                   await reload();
