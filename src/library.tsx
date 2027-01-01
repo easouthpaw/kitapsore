@@ -18,13 +18,13 @@ import {
   snapshot,
   download,
   progress,
-  isbnOk,
   type Book,
 } from "./store";
 import { statistics } from "./stats";
 import { ShelfFilterPicker } from "./ShelfFilterPicker";
 import { EditionPicker } from "./EditionPicker";
 import { PhotoCrop } from "./PhotoCrop";
+import { isBookBarcode, scanPhoto } from "./scanIsbn";
 import { AuthorCatalog } from "./AuthorCatalog";
 import { bookSearch } from "./shelfSearch";
 import { CollectionEditor } from "./CollectionEditor";
@@ -164,9 +164,13 @@ function Editor({
     field: "cover" | "spine";
   } | null>(null);
   const photoRevision = useRef(0);
+  const [recognized, setRecognized] = useState<string | null>(null);
+  const [recognizing, setRecognizing] = useState(false);
+  const recognition = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
       photoRevision.current++;
+      recognition.current?.abort();
     },
     [],
   );
@@ -183,8 +187,9 @@ function Editor({
           undefined,
           video.current!,
           (result) => {
-            if (!stopped && result && isbnOk(result.getText())) {
+            if (!stopped && result && isBookBarcode(result.getText())) {
               patch({ isbn: result.getText() });
+              E("");
               C(false);
             }
           },
@@ -202,8 +207,12 @@ function Editor({
       stop?.();
     };
   }, [camera]);
-  async function photo(file: File, k: "cover" | "spine" | "summary") {
+  async function photo(file: File, k: "cover" | "spine" | "summary" | "isbn") {
     const revision = ++photoRevision.current;
+    recognition.current?.abort();
+    setRecognizing(false);
+    C(false);
+    E("");
     try {
       if (
         file.size > 16e6 ||
@@ -221,15 +230,43 @@ function Editor({
       } finally {
         img.close();
       }
-      if (k === "summary") {
-        E("OCR…");
-        const { createWorker } = await import("tesseract.js");
-        const w = await createWorker(["kaz", "rus", "eng"]);
+      if (k === "isbn") {
+        const code = await scanPhoto(c);
+        if (revision !== photoRevision.current) return;
+        if (!code) {
+          E(
+            t(
+              "Кітаптың штрихкоды табылмады. ISBN қолмен енгізіңіз.",
+              "Штрихкод книги не найден. Введите ISBN вручную.",
+            ),
+          );
+          return;
+        }
+        patch({ isbn: code });
+      } else if (k === "summary") {
+        const task = new AbortController();
+        recognition.current = task;
+        setRecognizing(true);
         try {
-          const summary = (await w.recognize(c)).data.text;
-          if (revision === photoRevision.current) patch({ summary });
+          const { readSummary } = await import("./readSummary");
+          const summary = await readSummary(c, task.signal);
+          if (revision !== photoRevision.current) return;
+          if (!summary.trim()) {
+            E(t("Мәтін табылмады.", "Текст не найден."));
+            return;
+          }
+          setRecognized(summary.trim());
+        } catch {
+          if (revision === photoRevision.current && !task.signal.aborted)
+            E(
+              t(
+                "Мәтін танылмады. Интернетті тексеріңіз немесе қолмен енгізіңіз.",
+                "Распознавание не удалось. Проверьте подключение или введите текст вручную.",
+              ),
+            );
+          return;
         } finally {
-          await w.terminate();
+          if (revision === photoRevision.current) setRecognizing(false);
         }
       } else setCrop({ image: c, field: k });
       if (revision === photoRevision.current) E("");
@@ -282,8 +319,15 @@ function Editor({
       >
         <h2>{t("Кітап", "Книга")}</h2>
         <div className="actions">
-          <button type="button" onClick={() => C(!camera)}>
-            <ScanLine /> ISBN
+          <button
+            type="button"
+            onClick={() => {
+              E("");
+              C(!camera);
+            }}
+          >
+            <ScanLine />{" "}
+            {camera ? t("Камераны тоқтату", "Остановить камеру") : "ISBN"}
           </button>
         </div>
         <EditionPicker book={b} patch={patch} t={t} />
@@ -308,10 +352,17 @@ function Editor({
           ))}
         </div>
         <div className="actions">
-          {(["cover", "spine", "summary"] as const).map((k, i) => (
+          {(["cover", "spine", "summary", "isbn"] as const).map((k, i) => (
             <label className="outline file" key={k}>
               <Camera />
-              {[t("Мұқаба", "Обложка"), t("Түбі", "Корешок"), "OCR"][i]}
+              {
+                [
+                  t("Мұқаба", "Обложка"),
+                  t("Түбі", "Корешок"),
+                  "OCR",
+                  t("Фотодан ISBN", "ISBN из фото"),
+                ][i]
+              }
               <input
                 type="file"
                 accept="image/png,image/webp,image/jpeg"
@@ -324,6 +375,45 @@ function Editor({
             </label>
           ))}
         </div>
+        <small>
+          {t(
+            "OCR алғаш іске қосылғанда тілдік модельдерді жүктейді. Фото құрылғыда өңделеді.",
+            "При первом запуске OCR загружает языковые модели. Фото обрабатывается на устройстве.",
+          )}
+        </small>
+        {recognizing && (
+          <div role="status">
+            OCR…{" "}
+            <button type="button" onClick={() => recognition.current?.abort()}>
+              {t("Тоқтату", "Отменить распознавание")}
+            </button>
+          </div>
+        )}
+        {recognized !== null && (
+          <Dialog close={() => setRecognized(null)}>
+            <label>
+              {t("Танылған мәтін", "Распознанный текст")}
+              <textarea
+                rows={10}
+                value={recognized}
+                onChange={(event) => setRecognized(event.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="primary"
+              disabled={!recognized.trim() || recognized.length > 30000}
+              onClick={() => {
+                patch({ summary: recognized.trim() });
+                setRecognized(null);
+              }}
+            >
+              {b.summary
+                ? t("Аннотацияны ауыстыру", "Заменить аннотацию")
+                : t("Аннотацияны қосу", "Добавить аннотацию")}
+            </button>
+          </Dialog>
+        )}
         {crop && (
           <Dialog close={() => setCrop(null)}>
             <PhotoCrop
