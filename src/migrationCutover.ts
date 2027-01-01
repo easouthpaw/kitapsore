@@ -149,12 +149,15 @@ export async function readCutover(owner: string, connection?: Dexie) {
   return { version: 3, books: source, reason: "inactive" } as const;
 }
 
+export class RepairRequired extends Error {}
+
 // During rollback support, books remains the complete, authoritative copy.
 // Never activate a profile that hasn't already switched to the new schema.
 export async function readProfileShelf(
   db: Dexie,
   owner: string,
   signal: AbortSignal,
+  mode: "repair" | "readonly" = "repair",
 ) {
   signal.throwIfAborted();
   const { source, snapshot } = await readState(owner, false, db);
@@ -165,6 +168,7 @@ export async function readProfileShelf(
     books = await restoreVerifiedShelf(source, snapshot);
   } catch {
     signal.throwIfAborted();
+    if (mode === "readonly") throw new RepairRequired();
     const rebuilt = await runMigration({ owner, rows: source }, signal);
     books = await restoreVerifiedShelf(source, rebuilt);
     const commit = await prepareCutover(owner, rebuilt, signal, db);

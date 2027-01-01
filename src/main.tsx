@@ -105,7 +105,7 @@ function App() {
     const expected = ++revision.current;
     const rows =
       db.verno === 4
-        ? await (await import("./migrationCutover")).readProfileShelf(
+        ? await (await import("./shelfJob")).loadShelf(
             db,
             owner,
             session.signal,

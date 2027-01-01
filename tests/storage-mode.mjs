@@ -91,14 +91,10 @@ try {
   assert.equal((await state()).version, 4);
   await page.evaluate(async () => {
     const { db, list, differences } = await import("/src/store.ts");
-    const { readProfileShelf } = await import("/src/migrationCutover.ts");
+    const { loadShelf } = await import("/src/shelfJob.ts");
     for (const owner of ["guest", "other"]) {
       const original = await list(owner);
-      const shelf = await readProfileShelf(
-        db,
-        owner,
-        new AbortController().signal,
-      );
+      const shelf = await loadShelf(db, owner, new AbortController().signal);
       if (
         original.length !== shelf.length ||
         shelf.some(

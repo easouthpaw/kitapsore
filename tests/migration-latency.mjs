@@ -21,6 +21,7 @@ try {
       readCutover,
     } = await import("/src/migrationCutover.ts");
     const { saveBookChange } = await import("/src/bookChange.ts");
+    const { loadShelf } = await import("/src/shelfJob.ts");
     const canvas = document.createElementNS(
       "http://www.w3.org/1999/xhtml",
       "canvas",
@@ -57,11 +58,9 @@ try {
       db.close();
     }
     const initial = await runMigration({ owner, rows }, signal);
-    await (
-      await prepareCutover(owner, initial, signal)
-    )();
+    await (await prepareCutover(owner, initial, signal))();
     let before = rows[0];
-    window.measure = async (background) => {
+    window.measure = async (background, read = false) => {
       const after = {
         ...before,
         reflection: background ? "background" : "foreground",
@@ -88,10 +87,24 @@ try {
       }
       const timer = setInterval(tick, 10);
       try {
-        if (background) await saveBookChange({ owner, before, after }, signal);
+        if (read) {
+          const connection = rehearsalDatabase(4);
+          try {
+            const shelf = await loadShelf(connection, owner, signal);
+            if (
+              shelf.length !== rows.length ||
+              shelf[0].reflection !== before.reflection ||
+              shelf.filter((book) => book.cover === cover).length !== 8
+            )
+              throw Error("incomplete shelf");
+          } finally {
+            connection.close();
+          }
+        } else if (background)
+          await saveBookChange({ owner, before, after }, signal);
         else await (await prepareBookChange(owner, before, after, signal))();
         tick();
-        before = after;
+        if (!read) before = after;
         return {
           elapsed: Math.round(last - start),
           maxTickGap: Math.round(longest),
@@ -110,11 +123,25 @@ try {
         signal,
       );
     window.read = () => readCutover(owner);
+    window.cancelRead = async () => {
+      const controller = new AbortController();
+      const pending = loadShelf(rehearsalDatabase(4), owner, controller.signal);
+      controller.abort();
+      return pending.catch((error) => error.name);
+    };
     return initial.media.reduce((sum, item) => sum + item.blob.size, 0);
   });
   assert.ok(bytes > 8000000);
+  assert.equal(await page.evaluate(() => window.cancelRead()), "AbortError");
+  const opening = await page.evaluate(() => window.measure(false, true));
   const direct = await page.evaluate(() => window.measure(false));
   const worker = await page.evaluate(() => window.measure(true));
+  const refresh = await page.evaluate(() => window.measure(false, true));
+  console.log("Shelf timings (ms), 5000 books", { opening, refresh });
+  for (const result of [opening, refresh]) {
+    assert.equal(result.decodes, 0);
+    assert.equal(result.opens, 0);
+  }
   console.log("Edit timings (ms), 5000 books", { bytes, direct, worker });
   assert.equal(direct.decodes, 8);
   assert.equal(worker.decodes, 0);
