@@ -10,10 +10,12 @@ try {
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${port}/icon.svg`);
     const result = await page.evaluate(async (version) => {
-      const { db, schema, saveOrder, clearOwner, list } =
-        await import("/src/store.ts");
-      const { putSnapshot, snapshotStores } =
-        await import("/src/migrationStore.ts");
+      const { db, schema, saveOrder, clearOwner, list } = await import(
+        "/src/store.ts"
+      );
+      const { putSnapshot, snapshotStores } = await import(
+        "/src/migrationStore.ts"
+      );
       const { previewMigration } = await import("/src/migrationJob.ts");
       const { setLibraryOwner } = await import("/src/librarySession.ts");
       const { createBackup, readBackup } = await import("/src/backupJob.ts");
@@ -50,7 +52,7 @@ try {
       const { changeLibraryBook } = await import("/src/bookChange.ts");
       const { getSnapshot } = await import("/src/migrationStore.ts");
       const { verifyLibrary } = await import("/src/migration.ts");
-      const added = schema.parse({ id: "new", title: "New book" });
+      const added = schema.parse({ id: "aa", title: "New book" });
       const edited = { ...added, title: "Edited book", reflection: "saved" };
       async function checkBook(expected) {
         const rows = await db.books.where({ owner }).toArray();
@@ -63,16 +65,59 @@ try {
         if (version === 4)
           await verifyLibrary(rows, await getSnapshot(db, owner));
       }
-      await changeLibraryBook(owner, null, added);
+      async function change(before, after) {
+        const shelf = await changeLibraryBook(owner, before, after);
+        if (version === 3) {
+          if (shelf !== undefined) throw Error("unexpected v3 snapshot");
+        } else if (
+          JSON.stringify(shelf) !== JSON.stringify(await list(owner))
+        ) {
+          throw Error("committed shelf mismatch");
+        }
+      }
+      await change(null, added);
       await checkBook(added);
-      await changeLibraryBook(owner, added, edited);
+      await change(added, edited);
       const conflict = await changeLibraryBook(owner, added, null).catch(
         (e) => e.message,
       );
       if (conflict !== "stale") throw Error("stale deletion accepted");
       await checkBook(edited);
-      await changeLibraryBook(owner, edited, null);
+      await change(edited, null);
       await checkBook(null);
+      if (version === 4) {
+        const { prepareBookChange, readProfileShelf } = await import(
+          "/src/migrationCutover.ts"
+        );
+        const signal = new AbortController().signal;
+        const [first, second] = await list(owner);
+        const write = await prepareBookChange(
+          owner,
+          { ...first, owner },
+          { ...first, owner, reflection: "committed" },
+          signal,
+          db,
+        );
+        // Simulate a legacy write after commit but before returning to React.
+        const transaction = db.transaction;
+        db.transaction = async function (...args) {
+          const result = await transaction.apply(this, args);
+          await db.books.update([owner, second.id], { reflection: "legacy" });
+          return result;
+        };
+        try {
+          if ((await write()) !== undefined)
+            throw Error("stale shelf returned");
+        } finally {
+          db.transaction = transaction;
+        }
+        const recovered = await readProfileShelf(db, owner, signal);
+        if (
+          recovered[0].reflection !== "committed" ||
+          recovered[1].reflection !== "legacy"
+        )
+          throw Error("concurrent write lost");
+      }
       const { changeLibrary } = await import("/src/libraryImport.ts");
       const expected = await list(owner);
       const request = {

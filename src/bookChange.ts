@@ -10,13 +10,14 @@ export type Edit = {
   live?: boolean;
 };
 export type EditReply =
-  | { status: "ready" | "saved" }
+  | { status: "ready" }
+  | { status: "saved"; shelf?: Book[] }
   | { status: "error"; name: string; message: string };
 
-// One worker owns the snapshot and the final transaction. Only the edited
-// book crosses the UI boundary. Rehearsals default to the isolated copy.
+// Only the edited book is sent to the worker. It can return the verified
+// shelf after commit. Rehearsals default to the isolated copy.
 export function saveBookChange(edit: Edit, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<Book[] | undefined>((resolve, reject) => {
     signal.throwIfAborted();
     const worker = new Worker(
       new URL("./bookChange.worker.ts", import.meta.url),
@@ -53,7 +54,7 @@ export function saveBookChange(edit: Edit, signal: AbortSignal) {
         worker.postMessage("commit");
       } else {
         stop();
-        resolve();
+        resolve(signal.aborted ? undefined : data.shelf);
       }
     };
     try {
@@ -87,7 +88,7 @@ export async function changeLibraryBook(
     return true;
   });
   if (!saved)
-    await saveBookChange(
+    return saveBookChange(
       {
         owner,
         before: before && { ...before, owner },

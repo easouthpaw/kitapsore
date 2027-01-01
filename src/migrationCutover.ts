@@ -325,7 +325,7 @@ export async function prepareBookChange(
   const current = source.find((row) => row.id === id);
   if (expected ? !current || differences(current, expected).length : current)
     throw Error("stale");
-  await verifyLibrary(source, snapshot);
+  const shelf = await restoreVerifiedShelf(source, snapshot);
   const applyPatch = await prepareSnapshotPatch(
     source,
     snapshot,
@@ -345,5 +345,21 @@ export async function prepareBookChange(
       else await books.delete([owner, id]);
       await applyPatch(db);
     }, connection);
+    // The commit succeeded. A failed refresh must never report a failed save.
+    if (!connection || signal.aborted) return;
+    try {
+      const index = shelf.findIndex((book) => book.id === id);
+      if (!next) shelf.splice(index, 1);
+      else if (index >= 0) shelf[index] = storedBook(next);
+      else {
+        shelf.push(storedBook(next));
+        shelf.sort((a, b) => indexedDB.cmp(a.id, b.id));
+      }
+      assertCurrent(await sourceRows(connection, owner), shelf);
+      return shelf;
+    } catch {
+      // Another tab may have written since commit. Request a fresh snapshot.
+      return;
+    }
   };
 }

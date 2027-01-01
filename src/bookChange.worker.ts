@@ -3,7 +3,7 @@ import { prepareBookChange } from "./migrationCutover";
 import Dexie from "dexie";
 
 const controller = new AbortController();
-let commit: (() => Promise<void>) | undefined;
+let commit: Awaited<ReturnType<typeof prepareBookChange>> | undefined;
 
 function send(reply: EditReply) {
   self.postMessage(reply);
@@ -17,15 +17,15 @@ self.onmessage = async ({ data }: MessageEvent<Edit | "commit" | "cancel">) => {
       if (!commit) throw Error("edit not prepared");
       const write = commit;
       commit = undefined;
-      await write();
-      send({ status: "saved" });
+      const shelf = await write();
+      send({ status: "saved", shelf });
     } else {
       // Dynamic open never creates or upgrades the user's database.
-      const connection = data.live ? new Dexie("KitapSore") : undefined;
-      if (connection) {
-        await connection.open();
-        if (connection.verno !== 4) throw Error("inactive");
-      }
+      const connection = new Dexie(
+        data.live ? "KitapSore" : "KitapSore-CutoverTest",
+      );
+      await connection.open();
+      if (connection.verno !== 4) throw Error("inactive");
       commit = await prepareBookChange(
         data.owner,
         data.before,

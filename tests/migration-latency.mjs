@@ -102,9 +102,15 @@ try {
           } finally {
             connection.close();
           }
-        } else if (background)
-          await saveBookChange({ owner, before, after }, signal);
-        else await (await prepareBookChange(owner, before, after, signal))();
+        } else if (background) {
+          const shelf = await saveBookChange({ owner, before, after }, signal);
+          if (
+            shelf?.length !== rows.length ||
+            shelf[0].reflection !== after.reflection ||
+            shelf.filter((book) => book.cover === cover).length !== 8
+          )
+            throw Error("incorrect committed shelf");
+        } else await (await prepareBookChange(owner, before, after, signal))();
         tick();
         if (!read) before = after;
         return {

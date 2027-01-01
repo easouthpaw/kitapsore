@@ -18,6 +18,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { clearOwner, db, download, list, type Book } from "./store";
+import { changeLibraryBook } from "./bookChange";
 import type { Session, Profile } from "./cloud";
 import { LibraryData } from "./LibraryData";
 import { LibraryRecovery } from "./LibraryRecovery";
@@ -117,6 +118,15 @@ function App() {
       expected === revision.current
     )
       B(rows);
+  };
+  const saveBook = async (before: Book | null, after: Book | null) => {
+    const session = librarySession();
+    const expected = revision.current;
+    const shelf = await changeLibraryBook(owner, before, after);
+    if (session.signal.aborted || owner !== current.current) return;
+    if (!shelf || revision.current !== expected) return reload();
+    ++revision.current;
+    B(shelf);
   };
   useEffect(() => {
     const change = () => {
@@ -641,7 +651,7 @@ function App() {
         ) : (
           <Library
             key={owner + ":" + page}
-            {...{ books, owner, reload, t, path }}
+            {...{ books, owner, reload, saveBook, t, path }}
             onShare={() => H(true)}
           />
         )}

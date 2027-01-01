@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
-import { changeLibraryBook } from "./bookChange";
 import {
   X,
   Plus,
@@ -734,11 +733,13 @@ export function Library({
   path,
   owner,
   reload,
+  saveBook: save,
   onShare,
 }: Props & {
   owner: string;
   path: string;
   reload: () => Promise<void>;
+  saveBook: (before: Book | null, after: Book | null) => Promise<void>;
   onShare: () => void;
 }) {
   const [q, Q] = useState(""),
@@ -765,10 +766,6 @@ export function Library({
   }, [path]);
   const [page, id] = path.split("/"),
     active = books.find((b) => b.id === id);
-  const save = async (before: Book | null, b: Book) => {
-    await changeLibraryBook(owner, before, b);
-    await reload();
-  };
   const route = (id?: string) => {
     location.hash = page + (id ? "/" + id : "");
   };
@@ -1212,10 +1209,9 @@ export function Library({
             remove={async () => {
               if (confirm(t("Жою керек пе?", "Удалить книгу?"))) {
                 try {
-                  await changeLibraryBook(owner, active, null);
+                  await save(active, null);
                   U(active);
                   route();
-                  await reload();
                 } catch {
                   E("IndexedDB");
                 }
