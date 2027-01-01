@@ -1,70 +1,61 @@
-# KitapSöre · локальный запуск на Windows
+﻿# KitapSöre
 
-Для просмотра полки достаточно Node.js 24 и браузера. Для проверки регистрации и входа дополнительно понадобится Java 25 или новее.
+**A free, local-first home library and reading journal in Kazakh and Russian.**
 
-## Первый запуск
+Catalog the books you own, recognize them by their spines, and keep notes about each copy. KitapSöre runs in the browser and works in guest mode without an account. The current release is a local alpha.
 
-Откройте PowerShell в папке проекта, где лежит `package.json`. На этом компьютере перейти в неё можно командой
+[Запуск на Windows](README.ru.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
-```powershell
-Set-Location "$HOME\Desktop\KitapSore"
+![Kazakh interface showing the sample library in cover view](docs/screenshots/shelf-kk.png)
+
+## From a physical shelf to a searchable collection
+
+- **Find the right edition.** Enter a book manually, scan an ISBN, or compare catalog results. Review publisher, year, language, translator, and page count before applying a match.
+- **Keep copies distinct.** Photograph covers and spines, straighten tilted photos, and arrange books in your own order.
+- **Read and write in your language.** Switch between Kazakh and Russian. Search handles Kazakh letters and spacing. OCR supports Kazakh, Russian, and English with a review step.
+- **Track your reading.** Record progress, quotations, reflections, and loans. Combine filters or browse an author's books.
+- **Take a backup.** Export a ZIP, review import conflicts, and restore a collection in another browser profile.
+
+![Russian interface showing book spines and a revealed cover](docs/screenshots/spines-ru.png)
+
+## Run locally
+
+From the repository root, use Node.js 24 and npm.
+
+```sh
+npm ci
+npm run dev
 ```
 
-Проверьте, что `node -v` показывает `v24.x.x`. Установите зависимости и запустите гостевой режим.
+Open [KitapSöre on localhost](http://127.0.0.1:5173/). On Windows PowerShell, use `npm.cmd` if script execution is restricted.
 
-```powershell
-npm.cmd ci
-npm.cmd run dev
+### Try the 12-book sample
+
+1. Open a fresh browser profile and go to [Settings](http://127.0.0.1:5173/#settings).
+2. Open the sample library or import the [sample ZIP](public/KitapSore-sample.zip). Review the preview and choose merge.
+3. Visit [My shelf](http://127.0.0.1:5173/#library). Switch between covers and spines, open a book, and try the author filter.
+
+For local sign-in testing, stop the guest server and run `npm run local` with Java 25+ installed. This starts the local Firebase emulators. The [Windows guide](README.ru.md) covers ports and startup details.
+
+## Where your data goes
+
+Books, photos, and private notes live in browser storage for the current site and profile. Guest and account shelves are separate. Signing in does not copy books to another device. Clearing site data can erase the library.
+
+**Back up before changing browsers or hosting addresses.** Keep the ZIP private. It contains reading history, personal notes, and loan information. Account credentials, annual goals, and profile backgrounds are outside the library backup. Test recovery in a clean profile before removing the original.
+
+The shelf works offline after the app loads. Online lookups send the ISBN or title and author to the selected catalog. Google Books failures can trigger an Open Library lookup. Remote cover previews and the initial OCR model download require a connection. OCR processes the image on the device.
+
+## Build and self-host
+
+```sh
+npm run build
+npm run preview
 ```
 
-Откройте [KitapSöre](http://127.0.0.1:5173/) и оставьте терминал открытым. Чтобы остановить сервер, нажмите **Ctrl+C**. При следующем запуске достаточно `npm.cmd run dev`. Повторите `npm.cmd ci` после изменения `package-lock.json`.
+Use the address printed by Vite to inspect the build. For a self-hosted guest installation, serve the contents of `dist/` at the root of an HTTPS site. Use a stable origin so readers can reopen their local libraries. Authentication requires separate Firebase configuration. Review asset permissions before public deployment.
 
-## Запуск с тестовым входом
+## Development and licensing
 
-Сначала остановите гостевой сервер. Убедитесь, что Java 25+ доступна через `PATH` или `JAVA_HOME`. На Windows скрипт также ищет `.private/java/jdk-25*/bin/java.exe`. Firebase CLI устанавливается вместе с зависимостями. Создавать файл `.env` не нужно.
+The app uses React, TypeScript, Vite, Dexie, and IndexedDB. See [CONTRIBUTING.md](CONTRIBUTING.md) for the test workflow and [ROADMAP.md](ROADMAP.md) for planned work.
 
-```powershell
-npm.cmd run local
-```
-
-1. Дождитесь адреса [http://127.0.0.1:5173/](http://127.0.0.1:5173/). При первом запуске может скачиваться эмулятор Firestore.
-2. Используйте вымышленные данные. Ссылка подтверждения почты появится в терминале. Для тестового входа через Google выберите **Add new account**.
-3. Для остановки нажмите **Enter** в терминале и дождитесь **Saved** и завершения команды. Тестовые аккаунты восстановятся из `.private/emulator-state` при следующем запуске. Не публикуйте эту папку и журналы Firebase.
-
-Если порт занят, остановите предыдущий запуск. В обоих режимах нужен свободный порт 5173, для эмуляторов также нужны 8080, 9099, 4400, 4500 и 9150.
-
-## Где хранятся книги
-
-Полка хранится в браузере отдельно для каждого профиля и адреса. Открывайте тот же адрес в том же профиле браузера. При переходе с `127.0.0.1` на `localhost` полка будет другой. Перед очисткой данных сайта сохраните ZIP в настройках. Вход в аккаунт и сохранение эмуляторов не создают копию книг.
-
-## Как проверить резервную копию
-
-1. В настройках откройте **Данные библиотеки** и нажмите **Скачать резервную копию**. Найдите файл `KitapSore-ГГГГ-ММ-ДД.zip` в загрузках.
-2. Оставьте исходную полку на месте. Откройте [приложение](http://127.0.0.1:5173/) в новом профиле браузера и убедитесь, что полка пуста.
-3. В настройках выберите **Импортировать книги**, откройте ZIP, проверьте число новых книг и нажмите **Объединить**.
-4. Обновите страницу и сверьте книги, обложки и записи. Сохраните проверенный ZIP отдельно от браузера.
-
-ZIP v2 содержит книги текущей полки, включая фотографии, личные заметки, цитаты, историю чтения и сведения о выдаче. Аккаунт, фон профиля, годовые цели и предыдущая версия полки в архив не входят. Архив не зашифрован. Не отправляйте его как публичную подборку.
-
-Перед импортом приложение сверяет количество книг, объём данных и контрольную сумму SHA-256 с манифестом внутри `library.json`. Если проверка не прошла, выберите другую копию. Контрольная сумма помогает обнаружить повреждение данных, но не подтверждает авторство файла.
-
-Старые ZIP v1 и JSON по-прежнему можно открыть. Если планируете вернуться к старой версии приложения, сохраните также ZIP v1. Старые версии не читают ZIP v2.
-
-## Как попробовать режим v4 и вернуться к v3
-
-По умолчанию полка работает в v3. В тестовом режиме v4 приложение сохраняет книги текущего профиля в двух форматах на этом же устройстве. Для второго формата потребуется дополнительное место. Синхронизации между устройствами нет.
-
-1. Сохраните правки в других вкладках KitapSöre. В настройках откройте **Данные библиотеки → Режим хранения · v3 / v4**.
-2. Нажмите **Скачать ZIP перед переходом**. Приложение проверит содержимое подготовленного архива. Убедитесь, что файл `KitapSore-before-v4.zip` появился в загрузках.
-3. Нажмите **ZIP сохранён · включить v4** или **Отмена**. Если полка изменилась после создания архива, обновите страницу и начните заново. При первом переходе другие вкладки могут попросить перезагрузку. Сначала скопируйте или скачайте открытый текстовый черновик.
-4. После перезагрузки откройте тот же пункт настроек и проверьте режим. Чтобы отключить двойную запись, нажмите **Вернуться к v3**. Последние правки сохранятся. Приложение удалит только дополнительные записи текущего профиля. Общая версия базы в браузере останется v4.
-
-## Проверки для разработки
-
-```powershell
-npm.cmd run lint
-npm.cmd test
-npm.cmd run build
-```
-
-Сборка появится в `dist`. Для полной проверки с эмуляторами и установленным Google Chrome после сборки выполните `npm.cmd run test:integration`. Тесты используют отдельное хранилище.
+Original project code and documentation are available under the [MIT License](LICENSE). Third-party packages and fonts keep their own licenses, including [Onest](public/Onest-LICENSE.txt). The MIT grant does not cover third-party artwork, book covers, or catalog content shown in screenshots. Confirm redistribution rights for the supplied illustrations before publishing a build.

@@ -1,7 +1,7 @@
 {
   "name": "kitapsore",
   "version": "0.8.0",
-  "description": "",
+  "description": "A local-first home library and reading journal in Kazakh and Russian.",
   "scripts": {
     "test": "vitest run",
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
@@ -17,7 +17,7 @@
     "test:integration": "node scripts/stack.mjs --test"
   },
   "keywords": [],
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "dependencies": {
     "@fontsource-variable/onest": "^6.0.2",
