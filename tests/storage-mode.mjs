@@ -90,6 +90,28 @@ try {
   await edit("new in v4");
   assert.equal((await state()).version, 4);
   await page.evaluate(async () => {
+    const { db, list, differences } = await import("/src/store.ts");
+    const { readProfileShelf } = await import("/src/migrationCutover.ts");
+    for (const owner of ["guest", "other"]) {
+      const original = await list(owner);
+      const shelf = await readProfileShelf(
+        db,
+        owner,
+        new AbortController().signal,
+      );
+      if (
+        original.length !== shelf.length ||
+        shelf.some(
+          (book, index) =>
+            "owner" in book ||
+            "editionId" in book ||
+            differences(book, original[index]).length,
+        )
+      )
+        throw Error("shelf mismatch");
+    }
+  });
+  await page.evaluate(async () => {
     const { db } = await import("/src/store.ts");
     const { previewMigration } = await import("/src/migrationJob.ts");
     const { prepareCutover } = await import("/src/migrationCutover.ts");

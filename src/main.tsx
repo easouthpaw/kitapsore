@@ -100,9 +100,23 @@ function App() {
   current.current = owner;
   const revision = useRef(0);
   const reload = async () => {
+    const session = librarySession();
+    if (session.owner !== owner) return;
     const expected = ++revision.current;
-    const rows = await list(owner);
-    if (owner === current.current && expected === revision.current) B(rows);
+    const rows =
+      db.verno === 4
+        ? await (await import("./migrationCutover")).readProfileShelf(
+            db,
+            owner,
+            session.signal,
+          )
+        : await list(owner);
+    if (
+      !session.signal.aborted &&
+      owner === current.current &&
+      expected === revision.current
+    )
+      B(rows);
   };
   useEffect(() => {
     const change = () => {
@@ -174,11 +188,6 @@ function App() {
     const signal = profileSignal;
     let live = true;
     async function openProfile() {
-      if (db.verno === 4) {
-        const { checkProfileSnapshot } = await import("./migrationCutover");
-        await checkProfileSnapshot(db, owner, signal);
-      }
-      if (!live || signal.aborted) return;
       await reload();
       if (live && !signal.aborted) setChecked(signal);
     }

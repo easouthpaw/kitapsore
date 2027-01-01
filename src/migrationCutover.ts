@@ -1,6 +1,6 @@
 import Dexie from "dexie";
 import { schema, storedBook, type Book } from "./book";
-import { verifyLibrary } from "./migration";
+import { restoreVerifiedShelf, verifyLibrary } from "./migration";
 import { prepareSnapshotPatch } from "./migrationPatch";
 import { runMigration, type PreviewLibrary } from "./migrationJob";
 import {
@@ -151,7 +151,7 @@ export async function readCutover(owner: string, connection?: Dexie) {
 
 // During rollback support, books remains the complete, authoritative copy.
 // Never activate a profile that hasn't already switched to the new schema.
-export async function checkProfileSnapshot(
+export async function readProfileShelf(
   db: Dexie,
   owner: string,
   signal: AbortSignal,
@@ -159,16 +159,21 @@ export async function checkProfileSnapshot(
   signal.throwIfAborted();
   const { source, snapshot } = await readState(owner, false, db);
   signal.throwIfAborted();
-  if (!snapshot) return;
+  if (!snapshot) return source.map(storedBook);
+  let books: Book[];
   try {
-    await verifyLibrary(source, snapshot);
+    books = await restoreVerifiedShelf(source, snapshot);
   } catch {
+    signal.throwIfAborted();
     const rebuilt = await runMigration({ owner, rows: source }, signal);
+    books = await restoreVerifiedShelf(source, rebuilt);
     const commit = await prepareCutover(owner, rebuilt, signal, db);
     await commit();
   }
   signal.throwIfAborted();
   assertCurrent(await sourceRows(db, owner), source);
+  signal.throwIfAborted();
+  return books;
 }
 
 type OwnedBook = Book & { owner: string };

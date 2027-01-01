@@ -135,9 +135,10 @@ export function splitLibrary(owner: string, books: readonly Source[]): Library {
 }
 
 // Check every source field and image against the linked records before any cutover.
-export async function verifyLibrary(
+async function verifyRows(
   source: readonly Source[],
   library: Library,
+  shelf?: Book[],
 ) {
   const { owner } = library;
   function index<T extends Identity>(rows: T[]) {
@@ -172,7 +173,7 @@ export async function verifyLibrary(
     if (author) usedAuthors.add(author.id);
     usedWorks.add(work.id);
     usedEditions.add(edition.id);
-    const restored = {
+    const restored: Book = {
       ...edition,
       ...copy,
       title: work.title,
@@ -182,7 +183,10 @@ export async function verifyLibrary(
     for (const field of Object.keys(schema.shape) as (keyof Book)[]) {
       if (field === "cover" || field === "spine") {
         const url = book[field];
-        if (!url) continue;
+        if (!url) {
+          if (restored[field] !== undefined) throw Error("unexpected image");
+          continue;
+        }
         const id = book.id + ":" + field;
         const item = media.get(id);
         if (!item || item.copyId !== book.id || item.kind !== field)
@@ -195,6 +199,8 @@ export async function verifyLibrary(
         for (let i = 0; i < binary.length; i++) {
           if (binary.charCodeAt(i) !== actual[i]) throw Error("changed image");
         }
+        // Reuse the exact data URL only after matching the original Blob byte for byte.
+        restored[field] = url;
         media.delete(id);
       } else if (
         JSON.stringify(restored[field]) !== JSON.stringify(book[field])
@@ -202,6 +208,8 @@ export async function verifyLibrary(
         throw Error("changed field: " + field);
       }
     }
+    // Strip internal keys and detach nested arrays in source order.
+    shelf?.push(schema.parse(restored));
   }
   if (
     copies.size ||
@@ -211,4 +219,16 @@ export async function verifyLibrary(
     usedEditions.size !== editions.size
   )
     throw Error("unreferenced record");
+}
+
+export const verifyLibrary = (source: readonly Source[], library: Library) =>
+  verifyRows(source, library);
+
+export async function restoreVerifiedShelf(
+  source: readonly Source[],
+  library: Library,
+) {
+  const shelf: Book[] = [];
+  await verifyRows(source, library, shelf);
+  return shelf;
 }

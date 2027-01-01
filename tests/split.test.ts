@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { schema } from "../src/book";
 import { parseBackup } from "../src/parseBackup";
-import { splitLibrary, verifyLibrary, type Library } from "../src/migration";
+import {
+  restoreVerifiedShelf,
+  splitLibrary,
+  verifyLibrary,
+  type Library,
+} from "../src/migration";
 
 const owner = "guest";
 async function fixture(name = "library-v1.zip") {
@@ -32,6 +37,32 @@ test.each(["legacy.json", "library-v1.zip"])(
     expect(rows).toEqual(snapshot);
   },
 );
+
+test("restore the shelf in source order without leaking keys or sharing private notes", async () => {
+  const rows = await fixture();
+  rows[1].spine = rows[0].cover;
+  rows[0].order = 90;
+  rows[1].order = 10;
+  rows.reverse();
+  const graph = splitLibrary(owner, rows);
+  graph.editions.reverse();
+  graph.media.reverse();
+  const shelf = await restoreVerifiedShelf(rows, graph);
+  expect(shelf).toStrictEqual(rows.map((row) => schema.parse(row)));
+  shelf[2].quotes[0].note = "edited";
+  expect(graph.copies[0].quotes[0].note).toBe("private-note");
+  expect(rows[2].quotes[0].note).toBe("private-note");
+  expect(await restoreVerifiedShelf([], splitLibrary(owner, []))).toEqual([]);
+});
+
+test("refuse a partially valid shelf when the last copy is stale", async () => {
+  const rows = await fixture();
+  const graph = splitLibrary(owner, rows);
+  graph.copies[2].order++;
+  await expect(restoreVerifiedShelf(rows, graph)).rejects.toThrow(
+    "changed field: order",
+  );
+});
 
 test("same ISBN, missing metadata and anonymous titles remain separate", async () => {
   const [first] = await fixture();
