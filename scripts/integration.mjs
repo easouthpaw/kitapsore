@@ -75,6 +75,7 @@ if (process.argv.includes("resume")) {
       "layout",
       "import-shelf",
       "shelf-navigation",
+      "shelf-filters",
       "backup-roundtrip",
       "auth",
       "offline",

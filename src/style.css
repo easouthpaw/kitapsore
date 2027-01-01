@@ -732,6 +732,18 @@ article > h1 {
 .bar select {
   max-width: 200px;
 }
+.bar .active-filter {
+  max-width: 100%;
+  min-width: 0;
+}
+.active-filter span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.active-filter svg {
+  flex-shrink: 0;
+}
 .shelf {
   display: flex;
   align-items: flex-end;

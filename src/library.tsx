@@ -23,6 +23,8 @@ import {
   type Book,
 } from "./store";
 import { statistics } from "./stats";
+import { ShelfFilterPicker } from "./ShelfFilterPicker";
+import { matchFilters, type ShelfFilter } from "./shelfFilters";
 import type { T } from "./main";
 import { librarySession } from "./librarySession";
 
@@ -743,7 +745,7 @@ export function Library({
   onShare: () => void;
 }) {
   const [q, Q] = useState(""),
-    [filter, F] = useState(""),
+    [filters, setFilters] = useState<ShelfFilter[]>([]),
     [sort, Z] = useState("order"),
     [edit, A] = useState<Book | null>(null),
     [undo, U] = useState<Book | null>(null),
@@ -777,30 +779,29 @@ export function Library({
   const normalize = (v: string) =>
     v.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
   const query = normalize(q);
+  const changeFilters = React.useCallback((items: ShelfFilter[]) => {
+    setMoving(false);
+    selectBook(null);
+    setFilters(items);
+  }, []);
+  const filtered = filters.length > 0;
+  const matches = matchFilters(filters);
   const rows = books
     .filter(
       (b) =>
         (page === "wish") === (b.status === "wish") &&
-        (!filter ||
-          [
-            b.status,
-            b.author,
-            b.publisher,
-            b.genre,
-            b.language,
-            b.series,
-            ...b.collection.split(",").map((x) => x.trim()),
-          ].includes(filter)) &&
-        normalize(
-          [
-            b.title,
-            b.author,
-            b.isbn,
-            b.publisher,
-            b.series,
-            ...b.quotes.map((q) => q.body),
-          ].join(" "),
-        ).includes(query),
+        (!filtered || matches(b)) &&
+        (!query ||
+          normalize(
+            [
+              b.title,
+              b.author,
+              b.isbn,
+              b.publisher,
+              b.series,
+              ...b.quotes.map((q) => q.body),
+            ].join(" "),
+          ).includes(query)),
     )
     .sort((a, b) =>
       sort === "title"
@@ -924,35 +925,13 @@ export function Library({
             Q(e.target.value);
           }}
         />
-        <select
-          value={filter}
-          aria-label={t("Сүзгі", "Фильтр")}
-          onChange={(e) => {
-            setMoving(false);
-            F(e.target.value);
-          }}
-        >
-          <option value="">{t("Барлығы", "Все")}</option>
-          {[
-            ...new Set(
-              books
-                .flatMap((b) => [
-                  b.author,
-                  b.genre,
-                  b.publisher,
-                  b.language,
-                  b.series,
-                  ...b.collection.split(",").map((x) => x.trim()),
-                ])
-                .filter(Boolean),
-            ),
-          ].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-          <option value="reading">{t("Оқып жүрмін", "Читаю")}</option>
-          <option value="read">{t("Оқылды", "Прочитано")}</option>
-          <option value="unread">{t("Оқылмаған", "Не прочитано")}</option>
-        </select>
+        <ShelfFilterPicker
+          books={books}
+          wish={page === "wish"}
+          selected={filters}
+          t={t}
+          change={changeFilters}
+        />
         <select
           value={sort}
           aria-label={t("Сұрыптау", "Сортировка")}
@@ -1005,7 +984,7 @@ export function Library({
                   : t("Бір қатар", "Один ряд")}
               </button>
             )}
-            {sort === "order" && !query && !filter && rows.length > 1 && (
+            {sort === "order" && !query && !filtered && rows.length > 1 && (
               <button
                 aria-pressed={moving}
                 onClick={() => {
@@ -1022,11 +1001,11 @@ export function Library({
             )}
           </>
         )}
-        {(query || filter) && (
+        {(query || filtered) && (
           <button
             onClick={() => {
               Q("");
-              F("");
+              setFilters([]);
             }}
           >
             <X />
@@ -1059,7 +1038,7 @@ export function Library({
       )}
       {!rows.length && (
         <p>
-          {query || filter
+          {query || filtered
             ? t("Ештеңе табылмады", "Ничего не найдено")
             : t("Кітаптар жоқ", "Книг пока нет")}
         </p>
@@ -1152,7 +1131,7 @@ export function Library({
                       if (
                         sort === "order" &&
                         !query &&
-                        !filter &&
+                        !filtered &&
                         e.altKey &&
                         ["ArrowLeft", "ArrowRight"].includes(e.key)
                       ) {
