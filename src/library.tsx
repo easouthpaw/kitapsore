@@ -6,7 +6,6 @@ import {
   Share2,
   LibraryBig,
   LayoutGrid,
-  Search,
   ScanLine,
   Camera,
   GripVertical,
@@ -24,6 +23,7 @@ import {
 } from "./store";
 import { statistics } from "./stats";
 import { ShelfFilterPicker } from "./ShelfFilterPicker";
+import { EditionPicker } from "./EditionPicker";
 import { AuthorCatalog } from "./AuthorCatalog";
 import { bookSearch } from "./shelfSearch";
 import { CollectionEditor } from "./CollectionEditor";
@@ -155,7 +155,6 @@ function Editor({
 }) {
   const [b, set] = useState(book),
     [err, E] = useState(""),
-    [hits, H] = useState<any[]>([]),
     [camera, C] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const patch = (p: Partial<Book>) => set((v) => ({ ...v, ...p }));
@@ -189,55 +188,6 @@ function Editor({
       stop?.();
     };
   }, [camera]);
-  async function find() {
-    const isbn = b.isbn.replace(/[\s-]/g, "");
-    if (isbn && !isbnOk(isbn)) {
-      E("ISBN ✕");
-      return;
-    }
-    E("…");
-    H([]);
-    try {
-      const q = isbn ? "isbn:" + isbn : b.title + " " + b.author;
-      const url =
-        "https://www.googleapis.com/books/v1/volumes?q=" +
-        encodeURIComponent(q) +
-        "&maxResults=8";
-      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-      if (!res.ok) throw Error();
-      const hits = (await res.json()).items || [];
-      H(hits);
-      E(hits.length ? "" : t("Табылмады", "Ничего не найдено"));
-    } catch {
-      try {
-        const url =
-          "https://openlibrary.org/search.json?limit=8&fields=key,title,author_name,first_publish_year&q=" +
-          encodeURIComponent(isbn ? "isbn:" + isbn : b.title + " " + b.author);
-        const response = await fetch(url, {
-          signal: AbortSignal.timeout(8000),
-        });
-        if (!response.ok) throw Error();
-        const results = (await response.json()).docs.map((d: any) => ({
-          id: d.key,
-          volumeInfo: { title: d.title, authors: d.author_name },
-        }));
-        H(results);
-        E(
-          t(
-            "Open Library · Басылымды қолмен тексеріңіз",
-            "Open Library · Проверьте издание вручную",
-          ),
-        );
-      } catch {
-        E(
-          t(
-            "Іздеу қолжетімсіз. Қолмен енгізіңіз.",
-            "Поиск недоступен. Введите вручную.",
-          ),
-        );
-      }
-    }
-  }
   async function photo(file: File, k: "cover" | "spine" | "summary") {
     try {
       if (
@@ -311,42 +261,13 @@ function Editor({
       >
         <h2>{t("Кітап", "Книга")}</h2>
         <div className="actions">
-          <button type="button" onClick={find} disabled={!b.title && !b.isbn}>
-            <Search /> Google Books
-          </button>
           <button type="button" onClick={() => C(!camera)}>
             <ScanLine /> ISBN
           </button>
         </div>
+        <EditionPicker book={b} patch={patch} t={t} />
         {camera && <video ref={video} muted playsInline />}
         {err && <p role="alert">{err}</p>}
-        {hits.map(({ id, volumeInfo: v }) => (
-          <button
-            type="button"
-            key={id}
-            onClick={() => {
-              patch({
-                title: v.title,
-                author: v.authors?.join(", ") || "",
-                isbn: v.industryIdentifiers?.[0]?.identifier || b.isbn,
-                pages: v.pageCount || 0,
-                publisher: v.publisher || "",
-                language: v.language || "",
-                year: v.publishedDate?.slice(0, 4) || "",
-                summary: v.description || "",
-                source:
-                  (id.startsWith("/") ? "Open Library " : "Google Books ") +
-                  id +
-                  " " +
-                  new Date().toISOString(),
-              });
-              H([]);
-            }}
-          >
-            {v.title} · {v.publisher} · {v.publishedDate} ·{" "}
-            {v.industryIdentifiers?.[0]?.identifier} · {v.pageCount}
-          </button>
-        ))}
         <div className="fields">
           {fields.map(([k, title]) => (
             <label key={k}>

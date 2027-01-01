@@ -1000,6 +1000,48 @@ body:has(dialog[open]) {
   padding: 40px;
   position: relative;
 }
+.edition-picker {
+  margin: 8px 0 20px;
+  overflow-wrap: anywhere;
+}
+.edition-results {
+  max-height: 42dvh;
+  overflow-y: auto;
+}
+.edition-results > div {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+}
+.edition-results button:first-child {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  justify-content: stretch;
+}
+.edition-results small {
+  color: var(--muted);
+}
+.edition-preview {
+  padding: 16px;
+  margin-top: 12px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.edition-summary {
+  max-height: 9em;
+  overflow-y: auto;
+}
+.edition-preview a {
+  display: block;
+  text-decoration: underline;
+  margin: 12px 0;
+}
+.edition-cover img:not([hidden]) {
+  display: block;
+  max-height: 180px;
+  max-width: 100%;
+  margin-bottom: 6px;
+}
 .author-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
