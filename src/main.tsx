@@ -129,11 +129,13 @@ function App() {
     B(shelf);
   };
   useEffect(() => {
-    const change = () => {
+    const change = (event: HashChangeEvent) => {
       setPath(route());
       H(false);
       N("");
-      if (!location.hash.includes("/")) window.scrollTo(0, 0);
+      const previous = new URL(event.oldURL).hash.split("/")[0];
+      if (!location.hash.includes("/") && previous !== location.hash)
+        window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);

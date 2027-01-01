@@ -763,6 +763,7 @@ article > h1 {
 }
 .book {
   padding: 0;
+  scroll-margin-block: 8px;
   display: block;
   text-align: left;
   flex: none;
@@ -998,6 +999,24 @@ body:has(dialog[open]) {
 .inside {
   padding: 40px;
   position: relative;
+}
+.author-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 4px 18px;
+}
+.author-list button {
+  justify-content: space-between;
+  text-align: left;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.author-list span {
+  overflow-wrap: anywhere;
+}
+.author-list strong {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .collection-books {
   max-height: 32dvh;

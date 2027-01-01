@@ -24,6 +24,8 @@ import {
 } from "./store";
 import { statistics } from "./stats";
 import { ShelfFilterPicker } from "./ShelfFilterPicker";
+import { AuthorCatalog } from "./AuthorCatalog";
+import { bookSearch } from "./shelfSearch";
 import { CollectionEditor } from "./CollectionEditor";
 import { matchFilters, type ShelfFilter } from "./shelfFilters";
 import type { T } from "./main";
@@ -51,7 +53,7 @@ export function Dialog({
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = ref.current!;
     d.showModal();
     return () => d.close();
@@ -760,6 +762,7 @@ export function Library({
   const [ratios, setRatios] = useState<Record<string, number>>({});
   const [moving, setMoving] = useState(false);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [authorsOpen, setAuthorsOpen] = useState(false);
   const [savingCollection, setSavingCollection] = useState(false);
   const [openBook, setOpenBook] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -782,9 +785,8 @@ export function Library({
     location.hash = page + (id ? "/" + id : "");
   };
   const hasShelf = page === "library" || page === "wish";
-  const normalize = (v: string) =>
-    v.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
-  const query = normalize(q);
+  const query = q.trim();
+  const search = bookSearch(query);
   const changeFilters = React.useCallback((items: ShelfFilter[]) => {
     setMoving(false);
     selectBook(null);
@@ -797,17 +799,7 @@ export function Library({
       (b) =>
         (page === "wish") === (b.status === "wish") &&
         (!filtered || matches(b)) &&
-        (!query ||
-          normalize(
-            [
-              b.title,
-              b.author,
-              b.isbn,
-              b.publisher,
-              b.series,
-              ...b.quotes.map((q) => q.body),
-            ].join(" "),
-          ).includes(query)),
+        search(b),
     )
     .sort((a, b) =>
       sort === "title"
@@ -903,6 +895,11 @@ export function Library({
           <button aria-label="Share" onClick={onShare}>
             <Share2 />
           </button>
+          {page === "library" && books.length > 0 && (
+            <button onClick={() => setAuthorsOpen(true)}>
+              {t("Авторлар", "Авторы")}
+            </button>
+          )}
           {hasShelf && books.length > 0 && (
             <button onClick={() => setCollectionsOpen(true)}>
               {t("Жинақтар", "Коллекции")}
@@ -1024,6 +1021,19 @@ export function Library({
           </button>
         )}
       </div>
+      {authorsOpen && (
+        <Dialog close={() => setAuthorsOpen(false)}>
+          <AuthorCatalog
+            books={books}
+            t={t}
+            choose={(name) => {
+              Q("");
+              changeFilters([{ field: "author", value: name }]);
+              setAuthorsOpen(false);
+            }}
+          />
+        </Dialog>
+      )}
       {collectionsOpen && (
         <Dialog
           close={() => {
