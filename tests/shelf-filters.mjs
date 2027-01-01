@@ -78,6 +78,51 @@ try {
   await page.getByText("Сбросить фильтры").click();
   await check(0, 1, 2, 3);
   await page.getByText("Изменить порядок").waitFor();
+  const manage = page.getByRole("button", { name: "Коллекции", exact: true });
+  const editor = page.locator("dialog");
+  const name = editor.getByLabel("Название коллекции");
+  const collection = editor.getByRole("combobox");
+  const save = editor.getByRole("button", { name: "Сохранить" });
+  await manage.click();
+  await name.fill("Мои книги");
+  await save.click();
+  await editor.getByText("Выберите хотя бы одну книгу.").waitFor();
+  await editor.getByRole("checkbox", { name: /Книга 0/ }).check();
+  await editor.getByRole("searchbox").fill("Книга 2");
+  await editor.getByRole("checkbox", { name: /Книга 2/ }).check();
+  await save.click();
+  await editor.waitFor({ state: "hidden" });
+  await choose("collection", "Мои книги");
+  await check(0, 2);
+  await manage.click();
+  await collection.selectOption("Мои книги");
+  await name.fill("Классика");
+  await save.click();
+  await editor.getByText("Коллекция с таким названием уже есть.").waitFor();
+  await name.fill("Полка");
+  await save.click();
+  await editor.waitFor({ state: "hidden" });
+  await check(0, 2);
+  await page.getByText("Коллекция · Полка", { exact: true }).waitFor();
+  await page.reload();
+  await manage.click();
+  await collection.selectOption("Полка");
+  const remove = editor.getByRole("button", { name: "Удалить коллекцию" });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await remove.click();
+  assert.equal(await collection.inputValue(), "Полка");
+  page.once("dialog", (dialog) => dialog.accept());
+  await remove.click();
+  await editor.waitFor({ state: "hidden" });
+  await page.reload();
+  await books.first().waitFor();
+  await check(0, 1, 2, 3);
+  assert.equal(await select.locator('option[value="Полка"]').count(), 0);
+  await choose("collection", "Классика");
+  await check(0, 3);
+  console.log(
+    "PASS collection create, rename, cancellation and removal without book loss",
+  );
   console.log(
     "PASS field-specific filters, alternatives, removal and reset on mobile",
   );

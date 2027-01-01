@@ -24,6 +24,7 @@ import {
 } from "./store";
 import { statistics } from "./stats";
 import { ShelfFilterPicker } from "./ShelfFilterPicker";
+import { CollectionEditor } from "./CollectionEditor";
 import { matchFilters, type ShelfFilter } from "./shelfFilters";
 import type { T } from "./main";
 import { librarySession } from "./librarySession";
@@ -58,7 +59,10 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
       onClick={(e) => {
         if (e.currentTarget === e.target) close();
       }}
@@ -755,6 +759,8 @@ export function Library({
   const [selected, selectBook] = useState<string | null>(null);
   const [ratios, setRatios] = useState<Record<string, number>>({});
   const [moving, setMoving] = useState(false);
+  const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [savingCollection, setSavingCollection] = useState(false);
   const [openBook, setOpenBook] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [width, Width] = useState(0);
@@ -897,6 +903,11 @@ export function Library({
           <button aria-label="Share" onClick={onShare}>
             <Share2 />
           </button>
+          {hasShelf && books.length > 0 && (
+            <button onClick={() => setCollectionsOpen(true)}>
+              {t("Жинақтар", "Коллекции")}
+            </button>
+          )}
           <button
             className="primary"
             onClick={() =>
@@ -1013,6 +1024,32 @@ export function Library({
           </button>
         )}
       </div>
+      {collectionsOpen && (
+        <Dialog
+          close={() => {
+            if (!savingCollection) setCollectionsOpen(false);
+          }}
+        >
+          <CollectionEditor
+            owner={owner}
+            books={books}
+            t={t}
+            busy={savingCollection}
+            setBusy={setSavingCollection}
+            saved={async (original, name) => {
+              await reload();
+              changeFilters(
+                filters.flatMap((item) => {
+                  if (item.field !== "collection" || item.value !== original)
+                    return [item];
+                  return name ? [{ ...item, value: name }] : [];
+                }),
+              );
+              setCollectionsOpen(false);
+            }}
+          />
+        </Dialog>
+      )}
       {moving && (
         <p>
           {t(

@@ -999,6 +999,20 @@ body:has(dialog[open]) {
   padding: 40px;
   position: relative;
 }
+.collection-books {
+  max-height: 32dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin-bottom: 18px;
+}
+.collection-books label {
+  cursor: pointer;
+  padding: 6px 0;
+  margin: 0;
+}
+.inside select {
+  max-width: 100%;
+}
 .close {
   position: absolute;
   top: 10px;

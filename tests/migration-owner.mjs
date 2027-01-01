@@ -49,6 +49,49 @@ try {
       }
       const owner = owners[0];
       setLibraryOwner(owner);
+      const { saveCollection } = await import("/src/collections.ts");
+      const initial = await list(owner);
+      const editCollection = {
+        original: null,
+        name: "Shelf",
+        members: new Set(["a", "b"]),
+      };
+      await saveCollection(owner, initial, editCollection);
+      const both = await list(owner);
+      if (
+        both.some((book) => book.collection !== "Shelf") ||
+        (await list(owners[1])).some((book) => book.collection)
+      )
+        throw Error("incorrect collection owner");
+      const conflictName = await saveCollection(
+        owner,
+        initial,
+        editCollection,
+      ).catch((error) => error.message);
+      if (conflictName !== "stale")
+        throw Error("concurrent collection edit accepted");
+      if (version === 4) {
+        const copies = db.table("copies");
+        await copies.update([owner, "b"], { collection: "other" });
+        const result = await saveCollection(owner, both, {
+          original: "Shelf",
+          name: null,
+          members: new Set(),
+        }).catch((error) => error.message);
+        if (
+          result !== "stale" ||
+          (await list(owner)).some((b) => b.collection !== "Shelf")
+        )
+          throw Error("partial collection deletion");
+        await copies.update([owner, "b"], { collection: "Shelf" });
+      }
+      await saveCollection(owner, both, {
+        original: "Shelf",
+        name: null,
+        members: new Set(),
+      });
+      if (JSON.stringify(await list(owner)) !== JSON.stringify(initial))
+        throw Error("collection changed books");
       const { changeLibraryBook } = await import("/src/bookChange.ts");
       const { getSnapshot } = await import("/src/migrationStore.ts");
       const { verifyLibrary } = await import("/src/migration.ts");
