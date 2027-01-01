@@ -19,6 +19,7 @@ try {
       prepareCutover,
       rehearsalDatabase,
       readCutover,
+      readProfileShelf,
     } = await import("/src/migrationCutover.ts");
     const { saveBookChange } = await import("/src/bookChange.ts");
     const { loadShelf } = await import("/src/shelfJob.ts");
@@ -90,7 +91,8 @@ try {
         if (read) {
           const connection = rehearsalDatabase(4);
           try {
-            const shelf = await loadShelf(connection, owner, signal);
+            const load = background ? loadShelf : readProfileShelf;
+            const shelf = await load(connection, owner, signal);
             if (
               shelf.length !== rows.length ||
               shelf[0].reflection !== before.reflection ||
@@ -133,11 +135,23 @@ try {
   });
   assert.ok(bytes > 8000000);
   assert.equal(await page.evaluate(() => window.cancelRead()), "AbortError");
-  const opening = await page.evaluate(() => window.measure(false, true));
+  // Alternate the order to expose warm-up effects on the same IndexedDB data.
+  const opening = await page.evaluate(() => window.measure(true, true));
+  const openingDirect = await page.evaluate(() => window.measure(false, true));
   const direct = await page.evaluate(() => window.measure(false));
   const worker = await page.evaluate(() => window.measure(true));
-  const refresh = await page.evaluate(() => window.measure(false, true));
-  console.log("Shelf timings (ms), 5000 books", { opening, refresh });
+  const refreshDirect = await page.evaluate(() => window.measure(false, true));
+  const refresh = await page.evaluate(() => window.measure(true, true));
+  console.log("Shelf timings (ms), 5000 books", {
+    opening,
+    openingDirect,
+    refresh,
+    refreshDirect,
+  });
+  for (const result of [openingDirect, refreshDirect]) {
+    assert.equal(result.decodes, 8);
+    assert.ok(result.opens > 0);
+  }
   for (const result of [opening, refresh]) {
     assert.equal(result.decodes, 0);
     assert.equal(result.opens, 0);
