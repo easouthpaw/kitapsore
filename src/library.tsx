@@ -756,11 +756,15 @@ export function Library({
   const [openBook, setOpenBook] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [width, Width] = useState(0);
+  const resizingFocus = useRef<string | null>(null);
   useEffect(() => {
     if (!ref.current) return;
-    const observer = new ResizeObserver(([entry]) =>
-      Width(entry.contentRect.width),
-    );
+    const observer = new ResizeObserver(([entry]) => {
+      resizingFocus.current =
+        ref.current?.querySelector<HTMLButtonElement>(".book:focus")?.dataset
+          .bookId ?? null;
+      Width(entry.contentRect.width);
+    });
     observer.observe(ref.current);
     return () => observer.disconnect();
   }, [path]);
@@ -809,6 +813,27 @@ export function Library({
               ? b.current / (b.pages || 1) - a.current / (a.pages || 1)
               : a.order - b.order,
     );
+  const pendingFocus = useRef<string | null>(null);
+  function focusBook(id: string | null) {
+    if (!id) return;
+    const button = ref.current?.querySelector<HTMLButtonElement>(
+      `.book[data-book-id="${CSS.escape(id)}"]`,
+    );
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  useLayoutEffect(() => {
+    focusBook(pendingFocus.current);
+    pendingFocus.current = null;
+  }, [books]);
+  useLayoutEffect(() => {
+    if (
+      document.activeElement === document.body ||
+      document.activeElement?.matches(".book")
+    )
+      focusBook(resizingFocus.current);
+    resizingFocus.current = null;
+  }, [width]);
   const move = async (i: number, j: number) => {
     if (i < 0 || i === j || j < 0 || j >= rows.length) return;
     const order = rows.map((b) => b.order),
@@ -816,13 +841,10 @@ export function Library({
     arr.splice(j, 0, ...arr.splice(i, 1));
     try {
       await saveOrder(db, owner, arr, order);
+      pendingFocus.current = rows[i].id;
       await reload();
-      requestAnimationFrame(() =>
-        ref.current
-          ?.querySelectorAll<HTMLButtonElement>(".book")
-          [j]?.focus({ preventScroll: true }),
-      );
     } catch {
+      pendingFocus.current = null;
       E(t("Рет сақталмады", "Не удалось сохранить порядок"));
     }
   };
@@ -1104,6 +1126,7 @@ export function Library({
                         });
                     }}
                     aria-label={b.title}
+                    data-book-id={b.id}
                     key={b.id}
                     aria-pressed={moving ? selected === b.id : undefined}
                     draggable={moving}
