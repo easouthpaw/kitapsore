@@ -16,8 +16,9 @@ async function launch() {
   const page = await context.newPage();
   await page.goto(origin + "/icon.svg");
   await page.evaluate(async () => {
-    const { rehearsalDatabase, prepareCutover, readCutover } =
-      await import("/src/migrationCutover.ts");
+    const { rehearsalDatabase, prepareCutover, readCutover } = await import(
+      "/src/migrationCutover.ts"
+    );
     const { splitLibrary } = await import("/src/migration.ts");
     window.openTest = rehearsalDatabase;
     window.read = readCutover;
@@ -118,6 +119,80 @@ try {
     [4, 1050000],
   );
   console.log("PASS full browser crash, profile recovery and retry");
+  // Reopen to discard Chromium's cached storage allowance before the import.
+  await context.close();
+  const target = await launch();
+  const storage = await context.newCDPSession(target);
+  await storage.send("Storage.overrideQuotaForOrigin", {
+    origin,
+    quotaSize: 1024,
+  });
+  await target.evaluate(async () => {
+    const { prepareCutoverImport } = await import("/src/migrationCutover.ts");
+    const { storedBook } = await import("/src/book.ts");
+    window.replaceBook = async () => {
+      const db = window.openTest(4);
+      try {
+        const original = storedBook(
+          await db.table("books").get(["guest", "copy"]),
+        );
+        const commit = await prepareCutoverImport(
+          "guest",
+          {
+            expected: [original],
+            books: [{ ...original, id: "replacement", reflection: "imported" }],
+            replace: true,
+            choices: new Map(),
+          },
+          new AbortController().signal,
+        );
+        return commit().then(
+          () => "saved",
+          (error) => error.name,
+        );
+      } finally {
+        db.close();
+      }
+    };
+    window.inspectImport = async () => {
+      const db = window.openTest(4);
+      try {
+        const rows = await db.table("books").toArray();
+        const previous = await db.table("previous").get("guest");
+        const result = await window.read("guest");
+        return [
+          result.version,
+          rows.map((book) => [book.id, book.reflection]),
+          (previous ?? []).map((book) => [book.id, book.reflection]),
+          result.library?.media[0]?.blob.size,
+        ];
+      } finally {
+        db.close();
+      }
+    };
+  });
+  try {
+    assert.equal(
+      await target.evaluate(() => window.replaceBook()),
+      "QuotaExceededError",
+    );
+  } finally {
+    await storage.send("Storage.overrideQuotaForOrigin", { origin });
+  }
+  assert.deepEqual(await target.evaluate(() => window.inspectImport()), [
+    4,
+    [["copy", "original"]],
+    [],
+    1050000,
+  ]);
+  assert.equal(await target.evaluate(() => window.replaceBook()), "saved");
+  assert.deepEqual(await target.evaluate(() => window.inspectImport()), [
+    4,
+    [["replacement", "imported"]],
+    [["copy", "original"]],
+    1050000,
+  ]);
+  console.log("PASS v4 import quota rollback and retry with undo history");
 } finally {
   await context?.close();
   await rm(profile, {
