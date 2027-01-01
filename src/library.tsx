@@ -24,6 +24,7 @@ import {
 import { statistics } from "./stats";
 import { ShelfFilterPicker } from "./ShelfFilterPicker";
 import { EditionPicker } from "./EditionPicker";
+import { PhotoCrop } from "./PhotoCrop";
 import { AuthorCatalog } from "./AuthorCatalog";
 import { bookSearch } from "./shelfSearch";
 import { CollectionEditor } from "./CollectionEditor";
@@ -62,6 +63,7 @@ export function Dialog({
     <dialog
       ref={ref}
       onCancel={(event) => {
+        event.stopPropagation();
         event.preventDefault();
         close();
       }}
@@ -70,7 +72,7 @@ export function Dialog({
       }}
     >
       <section className="inside">
-        <button aria-label="×" className="close" onClick={close}>
+        <button type="button" aria-label="×" className="close" onClick={close}>
           <X />
         </button>
         {children}
@@ -157,6 +159,17 @@ function Editor({
     [err, E] = useState(""),
     [camera, C] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
+  const [crop, setCrop] = useState<{
+    image: HTMLCanvasElement;
+    field: "cover" | "spine";
+  } | null>(null);
+  const photoRevision = useRef(0);
+  useEffect(
+    () => () => {
+      photoRevision.current++;
+    },
+    [],
+  );
   const patch = (p: Partial<Book>) => set((v) => ({ ...v, ...p }));
   useEffect(() => {
     if (!camera) return;
@@ -170,7 +183,7 @@ function Editor({
           undefined,
           video.current!,
           (result) => {
-            if (result && isbnOk(result.getText())) {
+            if (!stopped && result && isbnOk(result.getText())) {
               patch({ isbn: result.getText() });
               C(false);
             }
@@ -180,6 +193,7 @@ function Editor({
         if (stopped) stop();
       })
       .catch(() => {
+        if (stopped) return;
         E(t("Камера қолжетімсіз", "Камера недоступна"));
         C(false);
       });
@@ -189,6 +203,7 @@ function Editor({
     };
   }, [camera]);
   async function photo(file: File, k: "cover" | "spine" | "summary") {
+    const revision = ++photoRevision.current;
     try {
       if (
         file.size > 16e6 ||
@@ -198,22 +213,28 @@ function Editor({
       const img = await createImageBitmap(file);
       const c = document.createElement("canvas"),
         ratio = Math.min(1, 1600 / Math.max(img.width, img.height));
-      c.width = img.width * ratio;
-      c.height = img.height * ratio;
-      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-      img.close();
+      try {
+        if (revision !== photoRevision.current) return;
+        c.width = Math.max(1, Math.round(img.width * ratio));
+        c.height = Math.max(1, Math.round(img.height * ratio));
+        c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      } finally {
+        img.close();
+      }
       if (k === "summary") {
         E("OCR…");
         const { createWorker } = await import("tesseract.js");
         const w = await createWorker(["kaz", "rus", "eng"]);
         try {
-          patch({ summary: (await w.recognize(c)).data.text });
+          const summary = (await w.recognize(c)).data.text;
+          if (revision === photoRevision.current) patch({ summary });
         } finally {
           await w.terminate();
         }
-      } else patch({ [k]: c.toDataURL("image/webp", 0.86) });
-      E("");
+      } else setCrop({ image: c, field: k });
+      if (revision === photoRevision.current) E("");
     } catch {
+      if (revision !== photoRevision.current) return;
       E(t("Файл оқылмады", "Не удалось обработать файл"));
     }
   }
@@ -296,12 +317,26 @@ function Editor({
                 accept="image/png,image/webp,image/jpeg"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
+                  e.target.value = "";
                   if (f) photo(f, k);
                 }}
               />
             </label>
           ))}
         </div>
+        {crop && (
+          <Dialog close={() => setCrop(null)}>
+            <PhotoCrop
+              image={crop.image}
+              t={t}
+              close={() => setCrop(null)}
+              apply={(url) => {
+                patch({ [crop.field]: url });
+                setCrop(null);
+              }}
+            />
+          </Dialog>
+        )}
         {b.cover && <img height="110" alt="" src={b.cover} />}
         {b.spine && <img height="110" alt="" src={b.spine} />}
         <label>
