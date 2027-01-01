@@ -14,7 +14,18 @@ try {
       : "http://127.0.0.1:5174/#profile",
   );
   await p.locator(".card").waitFor();
+  await p.getByText(/Қонақ сөресі бөлек сақталады/).waitFor();
   await p.getByText("Рус", { exact: true }).first().click();
+  await p.getByText(/Аккаунт не синхронизирует полку/).waitFor();
+  await p.getByText(/Гостевая полка хранится отдельно/).waitFor();
+  const profileUrl = p.url();
+  await p.locator(".cta").click();
+  await p.getByText("Добавить книгу").click();
+  await p.getByLabel("Название").fill("Гостевая книга");
+  await p.getByText("Сохранить", { exact: true }).click();
+  await p.locator(".book").waitFor();
+  await p.goto(profileUrl);
+  await p.locator(".metrics b").first().filter({ hasText: "1" }).waitFor();
   const email = integration
       ? process.env.KS_EMAIL
       : "reader-" + Date.now() + "@example.com",
@@ -54,6 +65,7 @@ try {
   assert.ok(res.ok);
   await p.getByText("Я подтвердил почту").click();
   await p.locator("input[name=name]").fill("Test Reader");
+  assert.equal((await p.locator(".metrics b").first().innerText()).trim(), "0");
   await p.getByText("Сохранить", { exact: true }).click();
   await p.locator(".identity h2").getByText("Test Reader").waitFor();
   const id = await p.locator(".identity span").innerText();
@@ -96,11 +108,21 @@ try {
 
   await p.evaluate(async () => {
     const { prepareMigration } = await import("/src/migrationStore.ts");
-    window.pendingMigration = await prepareMigration(new AbortController().signal);
+    window.pendingMigration = await prepareMigration(
+      new AbortController().signal,
+    );
   });
   await p.getByText("Выйти").click();
   await p.getByText("Войти в KitapSöre").waitFor();
-  assert.equal((await p.locator(".metrics b").first().innerText()).trim(), "0");
+  assert.equal((await p.locator(".metrics b").first().innerText()).trim(), "1");
+  await p.locator(".cta").click();
+  await p.locator(".book").waitFor();
+  assert.equal(
+    await p.locator(".book").getAttribute("aria-label"),
+    "Гостевая книга",
+  );
+  await p.goto(profileUrl);
+  console.log("PASS separate guest shelf after registration and logout");
   await fill();
   await p.getByText("Войти", { exact: true }).click();
   await p.locator(".identity h2").getByText("Test Reader").waitFor();
@@ -116,7 +138,9 @@ try {
     }
   });
   assert.equal(migration, "AbortError");
-  console.log("PASS logout invalidates migration even after login to the same account");
+  console.log(
+    "PASS logout invalidates migration even after login to the same account",
+  );
 
   assert.equal(await p.locator(".identity span").innerText(), id);
   await p.locator(".card .bg-books").waitFor();
@@ -128,7 +152,8 @@ try {
   );
   await p.getByText("Выйти").click();
   // The emulator registers handlers after a blocking, optional CDN script.
-  const styles = /^https:\/\/(?:unpkg\.com\/material-components-web@10\/|fonts\.googleapis\.com\/)/;
+  const styles =
+    /^https:\/\/(?:unpkg\.com\/material-components-web@10\/|fonts\.googleapis\.com\/)/;
   await p.context().route(styles, (route) => route.abort());
   const popup = p.waitForEvent("popup");
   await p.getByText("Войти через Google").click();
