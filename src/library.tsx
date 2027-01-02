@@ -20,7 +20,7 @@ import {
   progress,
   type Book,
 } from "./store";
-import { statistics } from "./stats";
+import { ReadingHistory } from "./ReadingHistory";
 import { ShelfFilterPicker } from "./ShelfFilterPicker";
 import { EditionPicker } from "./EditionPicker";
 import { PhotoCrop } from "./PhotoCrop";
@@ -925,55 +925,6 @@ function Cover({ b }: { b: Book }) {
     </span>
   );
 }
-function Stats({ books, t, owner }: Props & { owner: string }) {
-  const now = new Date(),
-    y = now.getFullYear(),
-    m = now.getMonth(),
-    key = "goal:" + owner + ":" + y;
-  const [goal, G] = useState(localStorage[key] || "");
-  return (
-    <section>
-      <div className="metrics">
-        {[
-          new Date(y, m, now.getDate() - ((now.getDay() + 6) % 7)),
-          new Date(y, m, 1),
-          new Date(y, 0, 1),
-        ].map((start, i) => {
-          const value = statistics(books, start, new Date(+now + 1));
-          return (
-            <div key={i}>
-              <small>
-                {[t("Апта", "Неделя"), t("Ай", "Месяц"), t("Жыл", "Год")][i]}
-              </small>
-              <b>
-                {value.completed} · {value.pages}
-              </b>
-              <small>{t("Кітап · бет", "Книги · страницы")}</small>
-            </div>
-          );
-        })}
-      </div>
-      <label>
-        {t("Жылдық мақсат", "Цель на год")}
-        <input
-          type="number"
-          min={0}
-          value={goal}
-          onChange={(e) => {
-            G(e.target.value);
-            localStorage[key] = e.target.value;
-          }}
-        />
-      </label>
-      <p>
-        {t(
-          "Әр оқу цикліндегі жаңа беттер ғана есептеледі.",
-          "В каждом цикле учитываются только страницы сверх достигнутого ранее максимума.",
-        )}
-      </p>
-    </section>
-  );
-}
 export function Library({
   books,
   t,
@@ -1162,104 +1113,108 @@ export function Library({
           </button>
         </div>
       </div>
-      <div className="actions bar">
-        <input
-          type="search"
-          placeholder={t("Іздеу", "Поиск")}
-          value={q}
-          onChange={(e) => {
-            setMoving(false);
-            Q(e.target.value);
-          }}
-        />
-        <ShelfFilterPicker
-          books={books}
-          wish={page === "wish"}
-          selected={filters}
-          t={t}
-          change={changeFilters}
-        />
-        <select
-          value={sort}
-          aria-label={t("Сұрыптау", "Сортировка")}
-          onChange={(e) => {
-            setMoving(false);
-            Z(e.target.value);
-          }}
-        >
-          {["order", "title", "author", "date", "progress"].map((s, i) => (
-            <option key={s} value={s}>
-              {
-                [
-                  t("Қолмен", "Вручную"),
-                  t("Атауы", "Название"),
-                  "Автор",
-                  t("Күні", "Дата"),
-                  t("Барысы", "Прогресс"),
-                ][i]
-              }
-            </option>
-          ))}
-        </select>
-        {hasShelf && (
-          <>
-            <button
-              aria-label={
-                spines
-                  ? t("Мұқабаларды көрсету", "Показать обложки")
-                  : t("Кітап түптерін көрсету", "Показать корешки")
-              }
-              onClick={() => {
-                localStorage["ms-view"] = spines ? "covers" : "spines";
-                V(!spines);
-              }}
-            >
-              {spines ? <LayoutGrid /> : <LibraryBig />}
-              {spines
-                ? t("Мұқабалар", "Обложки")
-                : t("Кітап түптері", "Корешки")}
-            </button>
-            {spines && (
-              <button
-                onClick={() => {
-                  localStorage.single = single ? "0" : "1";
-                  Y(!single);
-                }}
-              >
-                {single
-                  ? t("Көп қатар", "Несколько рядов")
-                  : t("Бір қатар", "Один ряд")}
-              </button>
-            )}
-            {sort === "order" && !query && !filtered && rows.length > 1 && (
-              <button
-                aria-pressed={moving}
-                onClick={() => {
-                  setOpenBook(null);
-                  selectBook(null);
-                  setMoving(!moving);
-                }}
-              >
-                <GripVertical />
-                {moving
-                  ? t("Дайын", "Готово")
-                  : t("Ретін өзгерту", "Изменить порядок")}
-              </button>
-            )}
-          </>
-        )}
-        {(query || filtered) && (
-          <button
-            onClick={() => {
-              Q("");
-              setFilters([]);
+      {page === "history" ? (
+        <ReadingHistory books={books} owner={owner} t={t} open={route} />
+      ) : (
+        <div className="actions bar">
+          <input
+            type="search"
+            placeholder={t("Іздеу", "Поиск")}
+            value={q}
+            onChange={(e) => {
+              setMoving(false);
+              Q(e.target.value);
+            }}
+          />
+          <ShelfFilterPicker
+            books={books}
+            wish={page === "wish"}
+            selected={filters}
+            t={t}
+            change={changeFilters}
+          />
+          <select
+            value={sort}
+            aria-label={t("Сұрыптау", "Сортировка")}
+            onChange={(e) => {
+              setMoving(false);
+              Z(e.target.value);
             }}
           >
-            <X />
-            {t("Сүзгілерді тазарту", "Сбросить фильтры")}
-          </button>
-        )}
-      </div>
+            {["order", "title", "author", "date", "progress"].map((s, i) => (
+              <option key={s} value={s}>
+                {
+                  [
+                    t("Қолмен", "Вручную"),
+                    t("Атауы", "Название"),
+                    "Автор",
+                    t("Күні", "Дата"),
+                    t("Барысы", "Прогресс"),
+                  ][i]
+                }
+              </option>
+            ))}
+          </select>
+          {hasShelf && (
+            <>
+              <button
+                aria-label={
+                  spines
+                    ? t("Мұқабаларды көрсету", "Показать обложки")
+                    : t("Кітап түптерін көрсету", "Показать корешки")
+                }
+                onClick={() => {
+                  localStorage["ms-view"] = spines ? "covers" : "spines";
+                  V(!spines);
+                }}
+              >
+                {spines ? <LayoutGrid /> : <LibraryBig />}
+                {spines
+                  ? t("Мұқабалар", "Обложки")
+                  : t("Кітап түптері", "Корешки")}
+              </button>
+              {spines && (
+                <button
+                  onClick={() => {
+                    localStorage.single = single ? "0" : "1";
+                    Y(!single);
+                  }}
+                >
+                  {single
+                    ? t("Көп қатар", "Несколько рядов")
+                    : t("Бір қатар", "Один ряд")}
+                </button>
+              )}
+              {sort === "order" && !query && !filtered && rows.length > 1 && (
+                <button
+                  aria-pressed={moving}
+                  onClick={() => {
+                    setOpenBook(null);
+                    selectBook(null);
+                    setMoving(!moving);
+                  }}
+                >
+                  <GripVertical />
+                  {moving
+                    ? t("Дайын", "Готово")
+                    : t("Ретін өзгерту", "Изменить порядок")}
+                </button>
+              )}
+            </>
+          )}
+          {(query || filtered) && (
+            <button
+              onClick={() => {
+                Q("");
+                setFilters([]);
+              }}
+            >
+              <X />
+              {t("Сүзгілерді тазарту", "Сбросить фильтры")}
+            </button>
+          )}
+        </div>
+      )}
       {authorsOpen && (
         <Dialog close={() => setAuthorsOpen(false)}>
           <AuthorCatalog
@@ -1307,7 +1262,6 @@ export function Library({
           )}
         </p>
       )}
-      {page === "history" && <Stats books={rows} t={t} owner={owner} />}
       {err && <p>{err}</p>}
       {undo && (
         <button
@@ -1322,7 +1276,7 @@ export function Library({
           {t("Қайтару", "Отменить удаление")}
         </button>
       )}
-      {!rows.length && (
+      {page !== "history" && !rows.length && (
         <p>
           {query || filtered
             ? t("Ештеңе табылмады", "Ничего не найдено")
@@ -1343,14 +1297,7 @@ export function Library({
             )),
           )
         : page === "history"
-          ? rows
-              .flatMap((b) => b.events.map((e) => ({ ...e, title: b.title })))
-              .sort((a, b) => b.date.localeCompare(a.date))
-              .map((e, i) => (
-                <p key={i}>
-                  {new Date(e.date).toLocaleString()} · {e.title} · {e.page}
-                </p>
-              ))
+          ? null
           : lines.map((line, index) => (
               <div
                 key={index}

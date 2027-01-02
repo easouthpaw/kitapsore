@@ -1151,6 +1151,74 @@ body:has(dialog[open]) {
 .book-facts dd {
   margin: 0;
 }
+.reading-history {
+  margin: 28px 0;
+}
+.reading-history .metrics > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reading-goal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-bottom: 12px;
+}
+.reading-goal label {
+  flex: 0 1 156px;
+}
+.reading-goal progress {
+  display: block;
+  accent-color: var(--ink);
+  margin: 6px 0;
+}
+.reading-history h2 {
+  margin-top: 32px;
+  font-size: 21px;
+}
+.reading-history .bar {
+  margin: 14px 0;
+  align-items: end;
+}
+.reading-history .bar label {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+}
+.reading-history ol {
+  list-style: none;
+  padding: 0;
+}
+.reading-history li button {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  justify-content: stretch;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 14px 4px;
+  overflow-wrap: anywhere;
+}
+.reading-history small {
+  color: var(--muted);
+}
+@media (max-width: 780px) {
+  .reading-history .bar select {
+    flex: 1 1 215px;
+    max-width: 100%;
+  }
+  .reading-history .bar label {
+    flex: 1 1 146px;
+  }
+  .reading-history li button {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reading-history .metrics b {
+    font-size: 17px;
+  }
+}
 .reading-log ol {
   list-style: none;
   padding: 0;

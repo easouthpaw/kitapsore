@@ -79,6 +79,7 @@ if (process.argv.includes("resume")) {
       "shelf-authors",
       "passport",
       "reading-progress",
+      "history",
       "edition-search",
       "photo-crop",
       "isbn-camera",

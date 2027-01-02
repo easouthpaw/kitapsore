@@ -12,7 +12,7 @@ export const ShelfFilterPicker = memo(function ShelfFilterPicker({
   t,
 }: {
   books: Book[];
-  wish: boolean;
+  wish: boolean | null;
   selected: ShelfFilter[];
   change: (items: ShelfFilter[]) => void;
   t: T;

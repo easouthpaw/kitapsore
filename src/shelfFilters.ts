@@ -19,10 +19,10 @@ export function collectionNames(text: string) {
     .filter(Boolean);
 }
 
-export function filterGroups(books: readonly Book[], wish: boolean) {
+export function filterGroups(books: readonly Book[], wish: boolean | null) {
   const groups = fields.map((field) => ({ field, values: new Set<string>() }));
   for (const book of books) {
-    if ((book.status === "wish") !== wish) continue;
+    if (wish !== null && (book.status === "wish") !== wish) continue;
     for (const { field, values } of groups) {
       if (field === "collection") {
         for (const name of collectionNames(book.collection)) values.add(name);
@@ -33,7 +33,8 @@ export function filterGroups(books: readonly Book[], wish: boolean) {
     }
   }
   return groups.filter(
-    ({ field, values }) => values.size && !(wish && field === "status"),
+    ({ field, values }) =>
+      values.size && !(wish !== false && field === "status"),
   );
 }
 
