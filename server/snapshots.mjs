@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { html } from "../src/store.ts";
+import { html } from "../src/publicSnapshot.ts";
 const publicBooks = z
   .array(
     z.strictObject({

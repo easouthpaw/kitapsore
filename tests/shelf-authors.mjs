@@ -61,6 +61,25 @@ try {
     "Book 38",
   );
   assert.ok(Math.abs((await page.evaluate(() => scrollY)) - y) < 3);
+  await current.press("Enter");
+  await page.locator(".related-books summary").click();
+  assert.match(await page.locator(".related-books summary").innerText(), /41$/);
+  await page.locator(".related-books button").first().click();
+  await page
+    .locator("dialog h2")
+    .getByText("Book 0", { exact: true })
+    .waitFor();
+  await page.goBack();
+  await page
+    .locator("dialog h2")
+    .getByText("Book 38", { exact: true })
+    .waitFor();
+  await page.goBack();
+  await page.locator("dialog").waitFor({ state: "hidden" });
+  assert.equal(
+    await page.evaluate(() => document.activeElement.ariaLabel),
+    "Book 38",
+  );
   const authors = page.getByRole("button", { name: "Авторы", exact: true });
   await authors.click();
   const list = page.locator(".author-list");

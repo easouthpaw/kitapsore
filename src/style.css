@@ -1165,6 +1165,16 @@ body:has(dialog[open]) {
   display: block;
   color: var(--muted);
 }
+.related-books button {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  justify-content: stretch;
+  border-bottom: 1px solid var(--line);
+}
+.related-books small {
+  color: var(--muted);
+}
 .file {
   display: inline-flex;
   gap: 6px;

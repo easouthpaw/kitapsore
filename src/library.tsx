@@ -26,6 +26,7 @@ import { EditionPicker } from "./EditionPicker";
 import { PhotoCrop } from "./PhotoCrop";
 import { copyKeys, copyLabels } from "./copyFields";
 import { ReadingLog } from "./ReadingLog";
+import { RelatedBooks } from "./RelatedBooks";
 import { isBookBarcode, scanPhoto } from "./scanIsbn";
 import { AuthorCatalog } from "./AuthorCatalog";
 import { bookSearch } from "./shelfSearch";
@@ -505,6 +506,8 @@ function Editor({
 }
 function Details({
   book,
+  books,
+  open,
   t,
   save,
   edit,
@@ -512,6 +515,8 @@ function Details({
   close,
 }: {
   book: Book;
+  books: Book[];
+  open: (id: string) => void;
   t: T;
   save: (before: Book, after: Book) => Promise<void>;
   edit: () => void;
@@ -613,6 +618,13 @@ function Details({
               {t("Дереккөз", "Источник")} · {b.source}
             </small>
           )}
+          <RelatedBooks
+            current={b}
+            books={books}
+            open={open}
+            disabled={busy}
+            t={t}
+          />
           <details className="copy-details">
             <summary>{t("Кітап паспорты", "Паспорт экземпляра")}</summary>
             {!b.passport && !copyKeys.some((key) => b[key]) && (
@@ -1384,6 +1396,8 @@ export function Library({
           <Details
             key={active.id}
             book={active}
+            books={books}
+            open={route}
             t={t}
             save={save}
             edit={() => A(active)}
