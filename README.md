@@ -37,7 +37,9 @@ Open [KitapSöre on localhost](http://127.0.0.1:5173/). On Windows PowerShell, u
 
 To verify the demo automatically, run `npm run build` and then `npm run test:demo` with Google Chrome installed. The test uses a temporary browser profile on port 4289. It disconnects the browser from the network, imports the sample twice, reloads the shelf, and checks all 12 covers and the author filter.
 
-For local sign-in testing, stop the guest server and run `npm run local` with Java 25+ installed. This starts the local Firebase emulators. The [Windows guide](README.ru.md) covers ports and startup details.
+For local sign-in testing, stop the guest server and install Java 25+. Run `npm ci --prefix server/functions` once and after changes to the handler lockfile. Then run `npm run local` to start the Auth, Firestore and Functions emulators. The [Windows guide](README.ru.md) covers ports and startup details.
+
+Account deletion is available only in the local emulator setup. Save a ZIP first if you want to keep your books. See [account cleanup](docs/ACCOUNT-CLEANUP.md) for recovery steps and deployment limits.
 
 ## Where your data goes
 

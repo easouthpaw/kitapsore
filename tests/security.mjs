@@ -44,9 +44,12 @@ try {
   await denied(setDoc(doc(A, "system", "profiles"), { last: 9999 }));
   await denied(getDoc(profile(client(a, false), a)));
   await updateDoc(profile(A, a), { name: "Updated" });
-  await deleteDoc(profile(A, a));
+  await denied(deleteDoc(profile(A, a)));
+  await denied(deleteDoc(profile(B, a)));
+  await denied(setDoc(doc(A, "removedReaders", a), {}));
   const z = await ensureProfile(A, a, prefs);
-  assert.ok(z.number > Math.max(x.number, y.number));
+  assert.equal(z.number, x.number);
+  assert.equal(z.name, "Updated");
   console.log(
     "PASS concurrent profiles, stable IDs, cross-user isolation, immutable numbers, verified email, no reuse",
     x.number,

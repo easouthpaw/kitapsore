@@ -161,10 +161,8 @@ try {
   await win.waitForLoadState("domcontentloaded");
   await p.context().unroute(styles);
   await win.getByText("Add new account", { exact: false }).click();
-  await win
-    .locator("input")
-    .first()
-    .fill("google-" + Date.now() + "@example.com");
+  const googleEmail = "google-" + Date.now() + "@example.com";
+  await win.locator("input").first().fill(googleEmail);
   await win.locator("input").nth(1).fill("Google Reader");
   await win.getByText("Sign in with Google.com", { exact: true }).click();
   await p.locator(".identity h2").getByText("Google Reader").waitFor();
@@ -196,6 +194,29 @@ try {
     .evaluateAll((imgs) => Promise.all(imgs.map((img) => img.decode())));
   await p.screenshot({ path: "test-results/sample-library.png" });
   console.log("PASS 12 imported covers, idempotent merge, profile isolation");
+  if (integration) {
+    await p.goto(profileUrl.replace("#profile", "#settings"));
+    await p
+      .getByRole("button", { name: "Удалить аккаунт", exact: true })
+      .click();
+    await p.locator('select[name="backup"]').selectOption("saved");
+    await p.getByText("Подтвердите вход через Google.").waitFor();
+    await p.context().route(styles, (route) => route.abort());
+    const challenge = p.waitForEvent("popup");
+    p.once("dialog", (dialog) => dialog.accept());
+    await p.getByRole("button", { name: "Удалить навсегда" }).click();
+    const reauth = await challenge;
+    await reauth.getByText(googleEmail, { exact: false }).click();
+    await p.locator(".identity h2").getByText("Гость").waitFor();
+    await p.locator(".cta").click();
+    await p
+      .getByRole("button", { name: "Гостевая книга", exact: true })
+      .waitFor();
+    assert.equal(await p.locator(".book").count(), 1);
+    console.log(
+      "PASS Google reauthentication and guest shelf after account deletion",
+    );
+  }
 } finally {
   await browser.close();
 }

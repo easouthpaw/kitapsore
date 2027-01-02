@@ -5,6 +5,9 @@ import { createServer } from "node:net";
 import { once } from "node:events";
 
 const testing = process.argv.includes("--test");
+if (!existsSync("server/functions/node_modules/firebase-functions/package.json")) {
+  throw Error("Install the Auth emulator handler with npm ci --prefix server/functions");
+}
 const env = { ...process.env, FIREBASE_CLI_DISABLE_UPDATE_CHECK: "true" };
 const javaFolder = resolve(".private/java");
 if (existsSync(javaFolder) && process.platform === "win32") {
@@ -34,8 +37,8 @@ if (!java.stderr || Number(java.stderr.match(/version "(\d+)/)?.[1] || 0) < 25)
     "Java 25+ is required. Check JAVA_HOME or use npm run dev for guest mode.",
   );
 const ports = testing
-  ? [9299, 8280, 9250, 4451, 4551, 5274, 4273]
-  : [9099, 8080, 4400, 4500, 9150, 5173];
+  ? [9299, 8280, 9250, 4451, 4551, 5274, 4273, 5301, 9300, 9600]
+  : [9099, 8080, 4400, 4500, 9150, 5173, 5001, 9299, 9499];
 for (const port of ports) {
   const socket = createServer();
   try {
@@ -78,7 +81,7 @@ async function run(script, save) {
     resolve("node_modules/firebase-tools/lib/bin/firebase.js"),
     "emulators:exec",
     "--only",
-    "auth,firestore",
+    "auth,firestore,functions",
     "--project",
     project,
     "--config",

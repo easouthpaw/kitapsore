@@ -11,6 +11,9 @@ import {
   signOut,
   onIdTokenChanged,
   deleteUser,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   connectAuthEmulator,
   type User,
 } from "firebase/auth";
@@ -18,7 +21,6 @@ import {
   getFirestore,
   doc,
   updateDoc,
-  deleteDoc,
   connectFirestoreEmulator,
 } from "firebase/firestore";
 const app = initializeApp({
@@ -29,13 +31,19 @@ const app = initializeApp({
 });
 const auth = getAuth(app),
   db = getFirestore(app);
-if (
+const emulated =
   import.meta.env.DEV &&
-  ["demo-kitapsore","demo-kitapsore-ci"].includes(import.meta.env.VITE_FIREBASE_PROJECT_ID)
-) {
-  const testing=import.meta.env.VITE_FIREBASE_PROJECT_ID==="demo-kitapsore-ci";
-  connectAuthEmulator(auth, testing?"http://127.0.0.1:9299":"http://127.0.0.1:9099");
-  connectFirestoreEmulator(db, "127.0.0.1", testing?8280:8080);
+  ["demo-kitapsore", "demo-kitapsore-ci"].includes(
+    import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  );
+if (emulated) {
+  const testing =
+    import.meta.env.VITE_FIREBASE_PROJECT_ID === "demo-kitapsore-ci";
+  connectAuthEmulator(
+    auth,
+    testing ? "http://127.0.0.1:9299" : "http://127.0.0.1:9099",
+  );
+  connectFirestoreEmulator(db, "127.0.0.1", testing ? 8280 : 8080);
 }
 export type Profile = {
   number: number;
@@ -44,8 +52,17 @@ export type Profile = {
   dark: boolean;
   avatar: number;
 };
-export type Session = { uid: string; email: string; profile?: Profile };
-export function watch(fn: (s: Session | null) => void, fail: () => void, changing: () => void) {
+export type Session = {
+  uid: string;
+  email: string;
+  password: boolean;
+  profile?: Profile;
+};
+export function watch(
+  fn: (s: Session | null) => void,
+  fail: () => void,
+  changing: () => void,
+) {
   let seq = 0;
   let uid: string | undefined;
   return onIdTokenChanged(auth, async (u) => {
@@ -53,7 +70,11 @@ export function watch(fn: (s: Session | null) => void, fail: () => void, changin
     if (uid !== u?.uid) changing();
     uid = u?.uid;
     if (!u) return fn(null);
-    const session = { uid: u.uid, email: u.email || "" };
+    const session = {
+      uid: u.uid,
+      email: u.email || "",
+      password: u.providerData.some((p) => p.providerId === "password"),
+    };
     if (!u.emailVerified) return fn(session);
     try {
       const token = await u.getIdTokenResult();
@@ -121,11 +142,25 @@ export async function edit(
       ...data,
     });
 }
-export async function remove() {
+export async function remove(
+  uid: string,
+  password: string,
+  signal: AbortSignal,
+) {
   const u = user();
-  if (Date.now() - Date.parse(u.metadata.lastSignInTime || "1970") > 120000)
+  signal.throwIfAborted();
+  if (!emulated || !navigator.onLine || uid !== u.uid || !u.emailVerified)
     throw Error("reauth");
-  await deleteDoc(doc(db, "profiles", u.uid));
+  if (u.email && u.providerData.some((p) => p.providerId === "password")) {
+    await reauthenticateWithCredential(
+      u,
+      EmailAuthProvider.credential(u.email, password),
+    );
+  } else if (u.providerData.some((p) => p.providerId === "google.com")) {
+    await reauthenticateWithPopup(u, new GoogleAuthProvider());
+  } else throw Error("reauth");
+  signal.throwIfAborted();
+  if (auth.currentUser !== u) throw Error("reauth");
+  // Firestore cleanup belongs to the Auth onDelete handler.
   await deleteUser(u);
-  localStorage.removeItem("ks-profile:" + u.uid);
 }

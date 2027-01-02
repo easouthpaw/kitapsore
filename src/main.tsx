@@ -27,6 +27,7 @@ import "@fontsource-variable/onest";
 import { Layout } from "./Layout";
 import { useBackground } from "./Background";
 import { librarySession, setLibraryOwner } from "./librarySession";
+import { RemoveAccount } from "./RemoveAccount";
 import "./style.css";
 const emulated =
   import.meta.env.DEV &&
@@ -40,6 +41,14 @@ const configured = !!(
   import.meta.env.VITE_FIREBASE_APP_ID
 );
 const api = () => import("./cloud");
+const cleanupKey = "ks-pending-cleanup:";
+function nextCleanup() {
+  if (!emulated) return;
+  return Object.keys(localStorage)
+    .filter((key) => key.startsWith(cleanupKey) && localStorage[key] === "1")
+    .map((key) => key.slice(cleanupKey.length))
+    .find((uid) => uid !== "guest" && /^[a-zA-Z0-9_-]+$/.test(uid));
+}
 export type T = (kk: string, ru: string) => string;
 const route = () => location.hash.slice(1) || "home";
 function Avatar({ v = 0 }: { v?: number }) {
@@ -92,6 +101,7 @@ function App() {
     [books, B] = useState<Book[]>([]),
     [mode, A] = useState("login"),
     [busy, W] = useState(false),
+    [pendingCleanup, setPendingCleanup] = useState(nextCleanup),
     [msg, N] = useState("");
   const t: T = (a, b) => (lang === "kk" ? a : b);
   const profile = session?.profile,
@@ -190,6 +200,10 @@ function App() {
             () => {
               setLibraryOwner(null);
               setProfileSignal(undefined);
+              S(null);
+              B([]);
+              H(false);
+              N("");
             },
           );
         })
@@ -221,6 +235,26 @@ function App() {
       live = false;
     };
   }, [owner, ready, profileSignal]);
+  async function cleanup(uid: string) {
+    if (!emulated || !uid || uid === "guest") throw Error("invalid owner");
+    // Only record a retry after Auth confirms deletion. An interrupted
+    // reauthentication must never schedule a library for removal.
+    try {
+      localStorage.setItem(cleanupKey + uid, "1");
+    } catch {
+      // A full storage quota must not prevent IndexedDB cleanup.
+    }
+    try {
+      localStorage.removeItem("ks-profile:" + uid);
+      for (const key of Object.keys(localStorage))
+        if (key.startsWith("goal:" + uid + ":")) localStorage.removeItem(key);
+      await clearOwner(db, uid);
+      localStorage.removeItem(cleanupKey + uid);
+      setPendingCleanup(nextCleanup());
+    } catch {
+      setPendingCleanup(uid);
+    }
+  }
   async function run(fn: () => Promise<unknown>, success = "") {
     W(true);
     N("");
@@ -485,6 +519,20 @@ function App() {
           session ? () => run(async () => (await api()).logout()) : undefined
         }
       >
+        {pendingCleanup && (
+          <div role="alert" className="notice">
+            {t(
+              "Аккаунт жойылды. Осы браузердегі деректерді тазалау аяқталмады.",
+              "Аккаунт удалён. Не удалось очистить данные в этом браузере.",
+            )}
+            <button
+              disabled={busy}
+              onClick={() => run(() => cleanup(pendingCleanup))}
+            >
+              {t("Қайта тазалау", "Повторить очистку")}
+            </button>
+          </div>
+        )}
         {msg && (
           <div role="alert" className="toast">
             {msg}
@@ -620,28 +668,26 @@ function App() {
                       ) : (
                         <p className="hint">{local}</p>
                       )}
-                      {profile && page === "settings" && (
-                        <button
-                          className="danger"
-                          onClick={() =>
-                            run(async () => {
-                              if (
-                                confirm(
-                                  t(
-                                    "Профиль мен жергілікті кітаптарды жою керек пе?",
-                                    "Удалить профиль и местные книги? Сначала сохраните ZIP.",
-                                  ),
-                                )
-                              ) {
-                                await (await api()).remove();
-                                await clearOwner(db, owner);
-                              }
-                            })
-                          }
-                        >
-                          {t("Аккаунтты жою", "Удалить аккаунт")}
-                        </button>
-                      )}
+                      {emulated &&
+                        profile &&
+                        session &&
+                        page === "settings" &&
+                        !pendingCleanup && (
+                          <RemoveAccount
+                            key={"remove:" + owner}
+                            {...{ t, session, busy }}
+                            remove={(password) =>
+                              run(async () => {
+                                await (await api()).remove(
+                                  owner,
+                                  password,
+                                  profileSignal,
+                                );
+                                await cleanup(owner);
+                              })
+                            }
+                          />
+                        )}
                     </>
                   )}
                 </div>

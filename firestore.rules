@@ -4,7 +4,10 @@ service cloud.firestore {
   function verified(){
     return request.auth != null && request.auth.token.email_verified == true;
   }
-  function own(uid){ return verified() && uid == request.auth.uid; }
+  function active(){
+    return verified() && !exists(/databases/$(database)/documents/removedReaders/$(request.auth.uid));
+  }
+  function own(uid){ return active() && uid == request.auth.uid; }
   function counter(){ return /databases/$(database)/documents/system/profiles; }
   function next(){
     return exists(counter()) ? get(counter()).data.last + 1 : 1;
@@ -16,15 +19,15 @@ service cloud.firestore {
       && data.language in ['kk','ru'] && data.dark is bool && data.avatar in [0,1,2];
   }
   match /system/profiles {
-    allow get: if verified();
-    allow create, update: if verified()
+    allow get: if active();
+    allow create, update: if active()
       && request.resource.data.keys().hasOnly(['last'])
       && request.resource.data.last is int && request.resource.data.last == next()
       && !exists(/databases/$(database)/documents/profiles/$(request.auth.uid))
       && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.number == next();
   }
   match /profiles/{uid} {
-    allow get, delete: if own(uid);
+    allow get: if own(uid);
     allow create: if own(uid) && valid(request.resource.data)
       && request.resource.data.number == next()
       && getAfter(counter()).data.last == request.resource.data.number;
