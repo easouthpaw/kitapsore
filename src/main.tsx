@@ -170,6 +170,7 @@ function App() {
                 H(false);
               }
               S(s);
+              if (!s) A("login");
               R(true);
               E("");
               N("");

@@ -83,6 +83,7 @@ if (process.argv.includes("resume")) {
       "isbn-camera",
       "backup-roundtrip",
       "auth",
+      "account-session",
       "offline",
     ]) {
       const child = spawn(process.execPath, ["tests/" + test + ".mjs"], {
