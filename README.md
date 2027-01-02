@@ -35,6 +35,8 @@ Open [KitapSöre on localhost](http://127.0.0.1:5173/). On Windows PowerShell, u
 2. Open the sample library or import the [sample ZIP](public/KitapSore-sample.zip). Review the preview and choose merge.
 3. Visit [My shelf](http://127.0.0.1:5173/#library). Switch between covers and spines, open a book, and try the author filter.
 
+To verify the demo automatically, run `npm run build` and then `npm run test:demo` with Google Chrome installed. The test uses a temporary browser profile on port 4289. It disconnects the browser from the network, imports the sample twice, reloads the shelf, and checks all 12 covers and the author filter.
+
 For local sign-in testing, stop the guest server and run `npm run local` with Java 25+ installed. This starts the local Firebase emulators. The [Windows guide](README.ru.md) covers ports and startup details.
 
 ## Where your data goes
@@ -55,6 +57,8 @@ npm run preview
 Use the address printed by Vite to inspect the build. For a self-hosted guest installation, serve the contents of `dist/` at the root of an HTTPS site. Use a stable origin so readers can reopen their local libraries. Authentication requires separate Firebase configuration. Review asset permissions before public deployment.
 
 ## Development and licensing
+
+See the [asset inventory](docs/ASSETS.md) for source files, attribution, and outstanding permissions for public hosting.
 
 The app uses React, TypeScript, Vite, Dexie, and IndexedDB. See [CONTRIBUTING.md](CONTRIBUTING.md) for the test workflow and [ROADMAP.md](ROADMAP.md) for planned work.
 

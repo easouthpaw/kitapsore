@@ -23,6 +23,7 @@ Use the [sample library](public/KitapSore-sample.zip) or made-up records. Keep p
 | `npm test` | Unit tests with Vitest |
 | `npm run lint` | Biome checks |
 | `npm run build` | Required assets, TypeScript, production build and PWA |
+| `npm run test:demo` | Built guest app with an offline mobile viewport and the 12-book sample |
 | `npm run test:integration` | Chrome and local Firebase emulators, including restart and offline checks |
 
 Build before running the integration suite. Local browser checks use Google Chrome and the emulators require Java 25+. Stop other emulator sessions first. The first run may download emulator files.

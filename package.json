@@ -4,6 +4,7 @@
   "description": "A local-first home library and reading journal in Kazakh and Russian.",
   "scripts": {
     "test": "vitest run",
+    "test:demo": "node tests/demo.mjs",
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "node scripts/check-assets.mjs && tsc && vite build && node scripts/check-assets.mjs dist",
     "check": "tsc",
