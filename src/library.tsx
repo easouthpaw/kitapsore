@@ -524,10 +524,20 @@ function Details({
   close: () => void;
 }) {
   const [b, S] = useState(book),
-    [err, E] = useState(false);
+    [err, E] = useState<"stale" | "storage" | null>(null);
   const saved = useRef(book);
   const pending = useRef<Book | null>(null);
   const writing = useRef(false);
+  const closeAfterSave = useRef(false);
+  const [pageDraft, setPageDraft] = useState<string | null>(null);
+  const [invalidPage, setInvalidPage] = useState(false);
+  const pageLimit = b.pages || 1000000;
+  useLayoutEffect(
+    () => () => {
+      closeAfterSave.current = false;
+    },
+    [],
+  );
   const quoteForm = useRef<HTMLFormElement>(null);
   useBookDraft(() => {
     const parts: string[] = [];
@@ -536,12 +546,19 @@ function Details({
       ["loan", t("Кімге берілді", "Выдача книги")],
       ["due", t("Қайтару күні", "Дата возврата")],
       ["current", t("Бет", "Страница")],
+      ["status", t("Оқу күйі", "Статус чтения")],
+      ["cycle", t("Оқылым", "Чтение")],
+      ["rating", t("Баға", "Оценка")],
+      ["visible", t("Ашық пікір", "Публичный отзыв")],
+      ["returns", t("Қайтарылды", "Возвраты")],
     ] as const) {
       if (b[key] !== saved.current[key]) parts.push(label + "\n" + b[key]);
     }
-    for (const quote of b.quotes.slice(saved.current.quotes.length))
+    if (pageDraft !== null && pageDraft !== String(b.current))
+      parts.push(t("Бет", "Страница") + "\n" + pageDraft);
+    if (b.quotes !== saved.current.quotes)
       parts.push(
-        [quote.body, quote.page, quote.note].filter(Boolean).join("\n"),
+        t("Дәйексөздер", "Цитаты") + "\n" + JSON.stringify(b.quotes, null, 2),
       );
     if (quoteForm.current) {
       const form = new FormData(quoteForm.current);
@@ -560,13 +577,19 @@ function Details({
     try {
       while (pending.current) {
         const next = pending.current;
-        pending.current = null;
         await save(saved.current, next);
         saved.current = next;
-        E(false);
+        if (pending.current === next) pending.current = null;
+        E(null);
       }
-    } catch {
-      E(true);
+      if (closeAfterSave.current) close();
+    } catch (error) {
+      closeAfterSave.current = false;
+      E(
+        error instanceof Error && error.message === "stale"
+          ? "stale"
+          : "storage",
+      );
     } finally {
       writing.current = false;
       setBusy(false);
@@ -578,15 +601,44 @@ function Details({
     pending.current = next;
     void flush();
   };
+  function commitPage() {
+    if (pageDraft === null) return;
+    setPageDraft(null);
+    if (!pageDraft) return;
+    const page = Number(pageDraft);
+    if (!Number.isInteger(page) || page < 0 || page > pageLimit) {
+      setInvalidPage(true);
+      return;
+    }
+    if (page !== b.current)
+      patch(
+        progress(b, page, b.pages && page === b.pages ? "read" : "reading"),
+      );
+  }
+  function requestClose() {
+    commitPage();
+    if (writing.current) {
+      closeAfterSave.current = true;
+    } else if (
+      !pending.current ||
+      confirm(
+        t(
+          "Сақталмаған өзгерістерді жоғалтып, жабу керек пе?",
+          "Закрыть и потерять несохранённые изменения?",
+        ),
+      )
+    )
+      close();
+  }
   return (
-    <Dialog close={close}>
+    <Dialog close={requestClose}>
       <div className="detail">
         <div>
           <Cover b={b} />
-          <button disabled={busy} onClick={edit}>
+          <button disabled={busy || !!err} onClick={edit}>
             {t("Өңдеу", "Изменить")}
           </button>
-          <button disabled={busy} className="danger" onClick={remove}>
+          <button disabled={busy || !!err} className="danger" onClick={remove}>
             {t("Жою", "Удалить")}
           </button>
         </div>
@@ -622,7 +674,7 @@ function Details({
             current={b}
             books={books}
             open={open}
-            disabled={busy}
+            disabled={busy || !!err}
             t={t}
           />
           <details className="copy-details">
@@ -648,7 +700,37 @@ function Details({
             </dl>
             {b.passport && <p>{b.passport}</p>}
           </details>
-          {err && <p role="alert">{t("Сақталмады", "Не сохранено")}</p>}
+          {err && (
+            <div role="alert">
+              <p>
+                {err === "stale"
+                  ? t(
+                      "Кітап басқа терезеде өзгерді. Нобайды жүктеп, бетті жаңартыңыз.",
+                      "Книга изменена в другой вкладке. Скачайте черновик и обновите страницу.",
+                    )
+                  : t(
+                      "Сақталмады. Өзгерістер осы терезеде қалды.",
+                      "Не сохранено. Изменения остались в этом окне.",
+                    )}
+              </p>
+              {err !== "stale" && (
+                <button disabled={busy} onClick={() => void flush()}>
+                  {t("Қайта сақтау", "Повторить сохранение")}
+                </button>
+              )}
+              <button
+                onClick={() =>
+                  download(
+                    "KitapSore-draft.txt",
+                    bookDraft() || b.title,
+                    "text/plain;charset=utf-8",
+                  )
+                }
+              >
+                {t("Нобайды жүктеу", "Скачать черновик")}
+              </button>
+            </div>
+          )}
           <div className="actions">
             <select
               aria-label={t("Оқу күйі", "Статус чтения")}
@@ -688,18 +770,30 @@ function Details({
             <input
               type="number"
               min="0"
-              value={b.current}
-              onChange={(e) =>
-                patch(
-                  progress(
-                    b,
-                    +e.target.value,
-                    b.pages && +e.target.value >= b.pages ? "read" : "reading",
-                  ),
-                )
-              }
+              max={pageLimit}
+              value={pageDraft ?? b.current}
+              onChange={(e) => {
+                setInvalidPage(false);
+                setPageDraft(e.target.value);
+              }}
+              onBlur={commitPage}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
+              }}
             />
           </label>
+          {invalidPage && (
+            <p role="alert">
+              {t(
+                "Бет сақталмады. Бүтін сан енгізіңіз",
+                "Страница не сохранена. Введите целое число",
+              )}{" "}
+              (0–{pageLimit}).
+            </p>
+          )}
           <ReadingLog events={b.events} t={t} />
           <label>
             {t("Кітаптан алған әсерім", "Мои впечатления")}
