@@ -1135,6 +1135,36 @@ body:has(dialog[open]) {
 .detail p {
   white-space: pre-wrap;
 }
+.detail {
+  overflow-wrap: anywhere;
+}
+.book-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.book-facts dt {
+  color: var(--muted);
+}
+.book-facts dd {
+  margin: 0;
+}
+.reading-log ol {
+  list-style: none;
+  padding: 0;
+  max-height: 40dvh;
+  overflow: auto;
+}
+.reading-log li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.reading-log small {
+  display: block;
+  color: var(--muted);
+}
 .file {
   display: inline-flex;
   gap: 6px;

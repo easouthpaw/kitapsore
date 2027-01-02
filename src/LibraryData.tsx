@@ -13,10 +13,11 @@ import { readBackup, createBackup } from "./backupJob";
 import { librarySession } from "./librarySession";
 import { Dialog } from "./library";
 import { StorageMode } from "./StorageMode";
+import { copyLabels } from "./copyFields";
 import type { T } from "./main";
 
 const sample = "KitapSore-sample.zip";
-const names: Record<keyof Book, [string, string]> = {
+const names: Record<keyof Book, readonly [string, string]> = {
   id: ["ID", "ID"],
   title: ["атауы", "название"],
   author: ["автор", "автор"],
@@ -42,6 +43,7 @@ const names: Record<keyof Book, [string, string]> = {
   events: ["тарих", "история чтения"],
   cycle: ["оқылым", "цикл чтения"],
   passport: ["паспорт", "паспорт"],
+  ...copyLabels,
   loan: ["қарыз", "выдача"],
   due: ["мерзім", "срок возврата"],
   returns: ["қайтару", "возвраты"],
@@ -218,8 +220,8 @@ export function LibraryData({
       <h2>{t("Кітапхана деректері", "Данные библиотеки")}</h2>
       <p>
         {t(
-          "Кітаптар осы браузерде сақталады. ZIP көшірмесіне оқу тарихы, дәйексөздер және кімге кітап бергеніңіз кіреді. Профиль фоны, жылдық мақсаттар мен аккаунт кірмейді.",
-          "Книги хранятся в этом браузере. ZIP включает историю чтения, цитаты и сведения о выдаче. Фон профиля, годовые цели и аккаунт в копию не входят.",
+          "Кітаптар осы браузерде сақталады. ZIP көшірмесіне кітап паспорттары, оқу тарихы, дәйексөздер және кімге кітап бергеніңіз кіреді. Профиль фоны, жылдық мақсаттар мен аккаунт кірмейді.",
+          "Книги хранятся в этом браузере. ZIP включает паспорта экземпляров, историю чтения, цитаты и сведения о выдаче. Фон профиля, годовые цели и аккаунт в копию не входят.",
         )}
       </p>
       <div className="data-tools">

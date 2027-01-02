@@ -24,6 +24,8 @@ import { statistics } from "./stats";
 import { ShelfFilterPicker } from "./ShelfFilterPicker";
 import { EditionPicker } from "./EditionPicker";
 import { PhotoCrop } from "./PhotoCrop";
+import { copyKeys, copyLabels } from "./copyFields";
+import { ReadingLog } from "./ReadingLog";
 import { isBookBarcode, scanPhoto } from "./scanIsbn";
 import { AuthorCatalog } from "./AuthorCatalog";
 import { bookSearch } from "./shelfSearch";
@@ -291,13 +293,17 @@ function Editor({
   useBookDraft(() => {
     const textFields: typeof fields = [
       ...fields,
+      ...copyKeys.map((key): [keyof Book, string] => [
+        key,
+        t(...copyLabels[key]),
+      ]),
       ["summary", t("Аннотация", "Аннотация")],
       ["passport", t("Жеке жазбалар", "Личные заметки")],
     ];
     if (!textFields.some(([key]) => b[key] !== book[key])) return "";
     return textFields
       .filter(([key]) => b[key] || b[key] !== book[key])
-      .map(([key, label]) => [label, b[key]].join("\n"))
+      .map(([key, label]) => [label, b[key] ?? ""].join("\n"))
       .join("\n\n");
   });
   return (
@@ -436,16 +442,62 @@ function Editor({
             onChange={(e) => patch({ summary: e.target.value })}
           />
         </label>
-        <label>
-          {t(
-            "Кітап паспорты және жеке жазбалар",
-            "Паспорт экземпляра и личные заметки",
-          )}
-          <textarea
-            value={b.passport}
-            onChange={(e) => patch({ passport: e.target.value })}
-          />
-        </label>
+        <details className="copy-editor">
+          <summary>{t("Кітап паспорты", "Паспорт экземпляра")}</summary>
+          <small>
+            {t(
+              "Жеке деректер ZIP көшірмесінде сақталады.",
+              "Личные данные входят в резервную копию ZIP.",
+            )}
+          </small>
+          <div className="fields">
+            {copyKeys.map((key) => (
+              <label key={key}>
+                {t(...copyLabels[key])}
+                <input
+                  type={key === "purchasedOn" ? "date" : "text"}
+                  inputMode={key === "purchasePrice" ? "decimal" : undefined}
+                  placeholder={
+                    key === "currency"
+                      ? "KZT"
+                      : key === "purchasePrice"
+                        ? "2500,00"
+                        : undefined
+                  }
+                  pattern={
+                    key === "purchasePrice"
+                      ? "[0-9]{1,12}([.,][0-9]{1,3})?"
+                      : undefined
+                  }
+                  maxLength={
+                    key === "currency"
+                      ? 12
+                      : key === "inscription"
+                        ? 30000
+                        : key === "binding" || key === "dimensions"
+                          ? 200
+                          : 500
+                  }
+                  value={b[key] ?? ""}
+                  onInvalid={(e) => {
+                    const panel = e.currentTarget.closest("details");
+                    if (panel) panel.open = true;
+                  }}
+                  onChange={(e) =>
+                    patch({ [key]: e.target.value || undefined })
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          <label>
+            {t("Жеке жазбалар", "Личные заметки")}
+            <textarea
+              value={b.passport}
+              onChange={(e) => patch({ passport: e.target.value })}
+            />
+          </label>
+        </details>
         <button className="primary">{t("Сақтау", "Сохранить")}</button>
       </form>
     </Dialog>
@@ -536,24 +588,58 @@ function Details({
         <div>
           <h2>{b.title}</h2>
           <h3>{b.author}</h3>
-          <p>
+          <dl className="book-facts">
             {[
-              b.publisher,
-              b.year,
-              b.language,
-              b.series,
-              b.genre,
-              b.translator,
-              b.isbn,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
+              [t("Баспа", "Издательство"), b.publisher],
+              [t("Жыл", "Год"), b.year],
+              [t("Тіл", "Язык"), b.language],
+              ["Серия", b.series],
+              ["Жанр", b.genre],
+              [t("Аудармашы", "Переводчик"), b.translator],
+              ["ISBN", b.isbn],
+              [t("Бет саны", "Страниц"), b.pages || ""],
+            ].map(([label, value]) =>
+              value ? (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ) : null,
+            )}
+          </dl>
           <p>{b.summary || t("Аннотация жоқ", "Нет аннотации")}</p>
-          <small>{b.source}</small>
+          {b.source && (
+            <small>
+              {t("Дереккөз", "Источник")} · {b.source}
+            </small>
+          )}
+          <details className="copy-details">
+            <summary>{t("Кітап паспорты", "Паспорт экземпляра")}</summary>
+            {!b.passport && !copyKeys.some((key) => b[key]) && (
+              <p>
+                {t(
+                  "Паспортты толтыру үшін «Өңдеу» батырмасын басыңыз.",
+                  "Нажмите «Изменить», чтобы заполнить паспорт.",
+                )}
+              </p>
+            )}
+            <dl className="book-facts">
+              {copyKeys.map(
+                (key) =>
+                  b[key] && (
+                    <div key={key}>
+                      <dt>{t(...copyLabels[key])}</dt>
+                      <dd>{b[key]}</dd>
+                    </div>
+                  ),
+              )}
+            </dl>
+            {b.passport && <p>{b.passport}</p>}
+          </details>
           {err && <p role="alert">{t("Сақталмады", "Не сохранено")}</p>}
           <div className="actions">
             <select
+              aria-label={t("Оқу күйі", "Статус чтения")}
               value={b.status}
               onChange={(e) =>
                 patch(progress(b, b.current, e.target.value as Book["status"]))
@@ -602,6 +688,7 @@ function Details({
               }
             />
           </label>
+          <ReadingLog events={b.events} t={t} />
           <label>
             {t("Кітаптан алған әсерім", "Мои впечатления")}
             <textarea
